@@ -223,4 +223,11 @@ private:
     std::map<std::string, Binding, std::less<>> m_bindings{};
 };
 
+/// Reads the current state of the keyboard and the mouse into an input object: starts a new
+/// frame with `Input::begin_frame()`, then sets every key, button, the mouse and the typed text.
+/// The platform plugin calls it in `Stage::PreUpdate`.
+/// @param input Object that receives the state.
+/// @note Needs an open `Window`, which collects the events when a frame ends.
+void poll_input(Input& input);
+
 } // namespace ember::platform
