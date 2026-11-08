@@ -26,4 +26,16 @@ FetchContent_Declare(raylib_cpp
     SYSTEM
     EXCLUDE_FROM_ALL
 )
-FetchContent_MakeAvailable(raylib raylib_cpp)
+# raygui is a single header without a module, used only by the debug overlay. The header also
+# holds its implementation, which the overlay compiles (see engine/services/debug).
+FetchContent_Declare(raygui
+    URL https://github.com/raysan5/raygui/archive/refs/tags/5.0.tar.gz
+    URL_HASH SHA256=0f194c4a5e837c0930aca0b6315db45d00f76fa0052d841eea94598d390c39d6
+    SYSTEM
+    EXCLUDE_FROM_ALL
+)
+FetchContent_MakeAvailable(raylib raylib_cpp raygui)
+
+add_library(ember_raygui INTERFACE)
+target_include_directories(ember_raygui SYSTEM INTERFACE "${raygui_SOURCE_DIR}/src")
+target_link_libraries(ember_raygui INTERFACE raylib)
