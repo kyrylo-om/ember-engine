@@ -24,6 +24,11 @@ struct CommandInfo
     std::string_view description{};
 };
 
+/// Splits a command line into its words.
+/// @param line Words separated by any number of spaces.
+/// @return The words, which refer to the characters of `line`; empty for a blank line.
+[[nodiscard]] std::vector<std::string_view> split_command_line(std::string_view line);
+
 /// Runs text commands typed in the terminal or in the debug overlay.
 ///
 /// A command line is a command name followed by arguments separated by spaces, for example
