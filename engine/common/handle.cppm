@@ -43,4 +43,12 @@ struct Handle
     constexpr bool operator==(const Handle&) const = default;
 };
 
+// Instantiated here, so that the modules that use these handles share one instantiation. With
+// one per module, GCC 16 writes module files it cannot read back when a type with a handle
+// member is imported together with several of those modules.
+template struct Handle<Texture>;
+template struct Handle<Sound>;
+template struct Handle<Music>;
+template struct Handle<Font>;
+
 } // namespace ember
