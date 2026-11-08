@@ -4,6 +4,7 @@ export module ember.render;
 
 export import :active_camera;
 export import :culling;
+export import :draw_list;
 export import :shape_queue;
 
 import ember.core;
