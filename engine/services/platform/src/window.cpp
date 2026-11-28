@@ -1,6 +1,7 @@
 module ember.platform;
 
-import :native;
+import :raylib_support;
+import ember.common;
 import raylib;
 import std;
 
@@ -10,32 +11,29 @@ namespace ember::platform
 namespace
 {
 
-raylib::Window g_native_window{};
+// Raylib closes the window on Escape unless the exit key is set to "no key". The game
+// decides what Escape does.
+constexpr int no_exit_key = 0;
 
-unsigned int window_flags(const WindowSettings& settings)
+unsigned int config_flags(const WindowSettings& settings)
 {
     unsigned int flags = 0;
     if (settings.is_resizable)
     {
-        flags |= static_cast<unsigned int>(raylib::ConfigFlags::FLAG_WINDOW_RESIZABLE);
+        flags |= raylib::ConfigFlags::FLAG_WINDOW_RESIZABLE;
     }
     if (settings.is_fullscreen)
     {
-        flags |= static_cast<unsigned int>(raylib::ConfigFlags::FLAG_FULLSCREEN_MODE);
+        flags |= raylib::ConfigFlags::FLAG_FULLSCREEN_MODE;
     }
     if (settings.is_vsync)
     {
-        flags |= static_cast<unsigned int>(raylib::ConfigFlags::FLAG_VSYNC_HINT);
+        flags |= raylib::ConfigFlags::FLAG_VSYNC_HINT;
     }
     return flags;
 }
 
 } // namespace
-
-raylib::Window& native_window()
-{
-    return g_native_window;
-}
 
 std::expected<Window, PlatformError> Window::open(const WindowSettings& settings)
 {
@@ -43,21 +41,20 @@ std::expected<Window, PlatformError> Window::open(const WindowSettings& settings
     {
         return std::unexpected{PlatformError::WindowUnavailable};
     }
+
     try
     {
-        // Engine problems are reported through return values and the log, so Raylib only writes
-        // to the terminal when something is wrong.
+        // Only warnings and errors of Raylib are printed; its startup report is not.
         raylib::Window::Init(settings.width, settings.height, settings.title,
-                             window_flags(settings), raylib::TraceLogLevel::LOG_WARNING);
+                             config_flags(settings), raylib::TraceLogLevel::LOG_WARNING);
     }
     catch (const raylib::RaylibException&)
     {
         return std::unexpected{PlatformError::WindowUnavailable};
     }
-    // By default Raylib closes the window on Escape, but in a game that key belongs to the game.
-    raylib::Window::SetExitKey(0);
+    raylib::Window::SetExitKey(no_exit_key);
 
-    Window window{};
+    Window window;
     window.m_is_open = true;
     return window;
 }
@@ -94,13 +91,12 @@ bool Window::should_close() const
 
 Vec2 Window::size() const
 {
-    return {static_cast<float>(raylib::Window::GetWidth()),
-            static_cast<float>(raylib::Window::GetHeight())};
+    return to_vec2(raylib::Window::GetSize());
 }
 
 void Window::set_title(std::string_view title)
 {
-    native_window().SetTitle(std::string{title});
+    raylib_window().SetTitle(std::string{title});
 }
 
 bool Window::is_fullscreen() const
@@ -110,10 +106,7 @@ bool Window::is_fullscreen() const
 
 void Window::set_fullscreen(bool is_fullscreen)
 {
-    if (is_fullscreen != raylib::Window::IsFullscreen())
-    {
-        native_window().ToggleFullscreen();
-    }
+    raylib_window().SetFullscreen(is_fullscreen);
 }
 
 } // namespace ember::platform

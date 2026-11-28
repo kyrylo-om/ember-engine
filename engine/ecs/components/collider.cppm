@@ -16,7 +16,8 @@ enum class ColliderShape
 };
 
 /// Collision shape of an entity, centered on `Transform::position` plus `offset`.
-/// The shape is not rotated or scaled by the `Transform`.
+/// The shape and its offset rotate with `Transform::rotation`; `Transform::scale` does not
+/// change them.
 struct Collider
 {
     /// Kind of shape; only the size field of this kind is used.
@@ -34,6 +35,9 @@ struct Collider
     /// Bit mask of the layers the collider collides with. Two colliders collide only if the
     /// layer of each one is in the mask of the other.
     std::uint32_t mask = std::numeric_limits<std::uint32_t>::max();
+
+    /// Compares two colliders field by field.
+    constexpr bool operator==(const Collider&) const = default;
 };
 
 } // namespace ember::ecs

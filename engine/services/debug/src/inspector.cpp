@@ -6,6 +6,21 @@ import std;
 namespace ember::debug
 {
 
+namespace
+{
+
+template <typename T>
+void add_if_present(const ecs::World& world, std::string_view component_name,
+                    EntitySummary& summary)
+{
+    if (world.has<T>(summary.entity))
+    {
+        summary.components.push_back(component_name);
+    }
+}
+
+} // namespace
+
 std::vector<ecs::Entity> named_entities(const ecs::World& world)
 {
     std::vector<std::pair<std::string_view, ecs::Entity>> named{};
@@ -48,16 +63,14 @@ std::optional<EntitySummary> inspect(const ecs::World& world, ecs::Entity entity
     {
         summary.name = name->value;
     }
-    if (const auto* registry = world.try_resource<ecs::ComponentRegistry>())
-    {
-        for (const ecs::ComponentInfo& info : registry->components())
-        {
-            if (info.has(world, entity))
-            {
-                summary.components.push_back(info.name);
-            }
-        }
-    }
+    add_if_present<ecs::Name>(world, "Name", summary);
+    add_if_present<ecs::Transform>(world, "Transform", summary);
+    add_if_present<ecs::Velocity>(world, "Velocity", summary);
+    add_if_present<ecs::RigidBody>(world, "RigidBody", summary);
+    add_if_present<ecs::Collider>(world, "Collider", summary);
+    add_if_present<ecs::Sprite>(world, "Sprite", summary);
+    add_if_present<ecs::Camera>(world, "Camera", summary);
+    add_if_present<ecs::Emitter>(world, "Emitter", summary);
     return summary;
 }
 

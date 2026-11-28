@@ -1,6 +1,8 @@
 module ember.platform;
 
-import :native;
+import :raylib_support;
+import :resource_table;
+import ember.common;
 import raylib;
 import std;
 
@@ -10,17 +12,77 @@ namespace ember::platform
 namespace
 {
 
-constexpr float degrees_per_radian = 180.0f / std::numbers::pi_v<float>;
-constexpr int circle_outline_segments = 64;
-// Raylib's built-in font is only readable with a gap between the letters that grows with the
-// text. Loaded fonts have the gaps in their glyphs.
-constexpr float builtin_font_spacing = 0.1f;
+// Number of straight lines that approximate the outline of a circle.
+constexpr int circle_outline_segments = 48;
 
-Vec2 rotated(Vec2 vector, float angle)
+raylib::Camera2D to_camera(const View& view)
 {
-    const float sine = std::sin(angle);
-    const float cosine = std::cos(angle);
-    return {vector.x * cosine - vector.y * sine, vector.x * sine + vector.y * cosine};
+    // A view turned clockwise shows the world turned counterclockwise, and Raylib's camera
+    // rotation turns the world, so the sign is flipped.
+    return {to_raylib(view.offset), to_raylib(view.target), -to_degrees(view.rotation), view.zoom};
+}
+
+// Space between the letters that Raylib uses for its own text: one pixel at the size the
+// font was loaded with, scaled with the text.
+float letter_spacing(const raylib::Font& font, float size)
+{
+    return size / static_cast<float>(font.baseSize);
+}
+
+std::uint32_t read_big_endian(std::span<const std::byte> data, std::size_t offset,
+                              std::size_t byte_count)
+{
+    std::uint32_t value = 0;
+    for (const std::byte byte : data.subspan(offset, byte_count))
+    {
+        value = (value << 8) | std::to_integer<std::uint32_t>(byte);
+    }
+    return value;
+}
+
+// Checks that the data starts like a TrueType or OpenType font and that all tables it lists
+// lie inside the data. Raylib's font decoder does not check this itself and reads outside
+// the data of a corrupt file.
+bool has_valid_font_tables(std::span<const std::byte> data)
+{
+    constexpr std::size_t header_size = 12;
+    constexpr std::size_t table_record_size = 16;
+    constexpr std::size_t table_count_offset = 4;
+    constexpr std::size_t record_offset_field = 8;
+    constexpr std::size_t record_length_field = 12;
+    constexpr std::uint32_t true_type_version = 0x00010000;
+    constexpr std::uint32_t open_type_tag = 0x4F54544F;       // "OTTO"
+    constexpr std::uint32_t apple_true_type_tag = 0x74727565; // "true"
+
+    if (data.size() < header_size)
+    {
+        return false;
+    }
+    const std::uint32_t version = read_big_endian(data, 0, sizeof(std::uint32_t));
+    if (version != true_type_version && version != open_type_tag && version != apple_true_type_tag)
+    {
+        return false;
+    }
+
+    const std::size_t table_count =
+        read_big_endian(data, table_count_offset, sizeof(std::uint16_t));
+    if (table_count == 0 || header_size + table_count * table_record_size > data.size())
+    {
+        return false;
+    }
+    for (std::size_t table = 0; table < table_count; ++table)
+    {
+        const std::size_t record = header_size + table * table_record_size;
+        const std::uint64_t offset =
+            read_big_endian(data, record + record_offset_field, sizeof(std::uint32_t));
+        const std::uint64_t length =
+            read_big_endian(data, record + record_length_field, sizeof(std::uint32_t));
+        if (offset + length > data.size())
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -29,18 +91,10 @@ struct Graphics::Resources
 {
     ResourceTable<Texture, raylib::Texture> textures{};
     ResourceTable<Font, raylib::Font> fonts{};
-
-    void set_font(raylib::Text& text, float size, Handle<Font> font) const
-    {
-        if (const raylib::Font* loaded = fonts.find(font))
-        {
-            text.SetFont(*loaded);
-        }
-        else
-        {
-            text.SetSpacing(size * builtin_font_spacing);
-        }
-    }
+    // Raylib's built-in font, drawn with when no font is given.
+    raylib::Font default_font{};
+    // Whether drawing is between begin_view() and end_view().
+    bool is_view_active = false;
 };
 
 Graphics::Graphics() : m_resources{std::make_unique<Resources>()}
@@ -53,25 +107,30 @@ Graphics& Graphics::operator=(Graphics&& other) noexcept = default;
 
 std::expected<Handle<Texture>, PlatformError> Graphics::create_texture(const Image& image)
 {
-    const auto pixel_count =
-        static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height);
-    if (image.width <= 0 || image.height <= 0 || image.pixels.size() != pixel_count)
+    const bool has_size = image.width > 0 && image.height > 0;
+    if (!has_size || image.pixels.size() != static_cast<std::size_t>(image.width) *
+                                                static_cast<std::size_t>(image.height))
     {
         return std::unexpected{PlatformError::InvalidData};
     }
+
+    // Raylib only reads the pixels while it uploads them, but its image type has no const
+    // pointer.
+    constexpr int mipmap_count = 1;
+    raylib::Image source{const_cast<Color*>(image.pixels.data()), image.width, image.height,
+                         mipmap_count, raylib::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+    std::expected<Handle<Texture>, PlatformError> result{
+        std::unexpected{PlatformError::InvalidData}};
     try
     {
-        // Raylib's generated images are 8-bit RGBA, the layout of Color, so the pixels can be
-        // copied into one as they are.
-        raylib::Image native{raylib::Image::Color(image.width, image.height)};
-        std::ranges::copy(std::as_bytes(std::span{image.pixels}),
-                          static_cast<std::byte*>(native.data));
-        return m_resources->textures.add(raylib::Texture{native});
+        result = m_resources->textures.add(raylib::Texture{source});
     }
     catch (const raylib::RaylibException&)
     {
-        return std::unexpected{PlatformError::InvalidData};
     }
+    // The pixels belong to the Image; without this the Raylib image would free them.
+    source.data = nullptr;
+    return result;
 }
 
 std::expected<Handle<Texture>, PlatformError>
@@ -93,17 +152,32 @@ std::optional<Vec2> Graphics::texture_size(Handle<Texture> texture) const
     {
         return std::nullopt;
     }
-    return Vec2{static_cast<float>(found->GetWidth()), static_cast<float>(found->GetHeight())};
+    return Vec2{static_cast<float>(found->width), static_cast<float>(found->height)};
 }
 
 std::expected<Handle<Font>, PlatformError> Graphics::load_font(std::span<const std::byte> data,
                                                                std::string_view format, int size)
 {
+    if (!has_valid_font_tables(data) || !std::in_range<int>(data.size()) || size <= 0)
+    {
+        return std::unexpected{PlatformError::InvalidData};
+    }
+
     try
     {
-        return m_resources->fonts.add(raylib::Font{std::string{format}, to_native_bytes(data),
-                                                   static_cast<int>(data.size()), size, nullptr,
-                                                   0});
+        // No list of characters: Raylib then loads the printable ASCII characters.
+        raylib::Font font{std::string{format},
+                          reinterpret_cast<const unsigned char*>(data.data()),
+                          static_cast<int>(data.size()),
+                          size,
+                          nullptr,
+                          0};
+        // For data it cannot decode, Raylib returns its built-in font instead of failing.
+        if (font.texture.id == m_resources->default_font.texture.id)
+        {
+            return std::unexpected{PlatformError::InvalidData};
+        }
+        return m_resources->fonts.add(std::move(font));
     }
     catch (const raylib::RaylibException&)
     {
@@ -118,25 +192,34 @@ void Graphics::unload_font(Handle<Font> font)
 
 void Graphics::begin_frame(Color clear_color)
 {
-    native_window().BeginDrawing();
-    native_window().ClearBackground(to_native(clear_color));
+    raylib_window().BeginDrawing();
+    raylib_window().ClearBackground(to_raylib(clear_color));
 }
 
 void Graphics::end_frame()
 {
-    native_window().EndDrawing();
+    raylib_window().EndDrawing();
 }
 
 void Graphics::begin_view(const View& view)
 {
-    raylib::Camera2D camera{to_native(view.offset), to_native(view.target),
-                            view.rotation * degrees_per_radian, view.zoom};
-    camera.BeginMode();
+    // Raylib does not nest 2D modes either; ending the current one first keeps its matrix
+    // stack balanced when a view replaces another.
+    if (m_resources->is_view_active)
+    {
+        end_view();
+    }
+    to_camera(view).BeginMode();
+    m_resources->is_view_active = true;
 }
 
 void Graphics::end_view()
 {
-    raylib::Camera2D{}.EndMode();
+    if (m_resources->is_view_active)
+    {
+        raylib::Camera2D{}.EndMode();
+        m_resources->is_view_active = false;
+    }
 }
 
 void Graphics::draw_texture(Handle<Texture> texture, const TextureDraw& draw)
@@ -146,77 +229,91 @@ void Graphics::draw_texture(Handle<Texture> texture, const TextureDraw& draw)
     {
         return;
     }
-    const bool is_whole_texture = draw.source.size == Vec2{};
-    const Vec2 source_size = is_whole_texture ? Vec2{static_cast<float>(found->GetWidth()),
-                                                     static_cast<float>(found->GetHeight())}
-                                              : draw.source.size;
-    const Vec2 size{source_size.x * draw.scale.x, source_size.y * draw.scale.y};
 
-    // Raylib mirrors the image when the size of the source rectangle is negative.
-    const raylib::Rectangle source{draw.source.position.x, draw.source.position.y,
-                                   draw.is_flipped_x ? -source_size.x : source_size.x,
-                                   draw.is_flipped_y ? -source_size.y : source_size.y};
+    Rect source = draw.source;
+    if (source.size == Vec2{})
+    {
+        source.size = {static_cast<float>(found->width), static_cast<float>(found->height)};
+    }
+    const Vec2 size{source.size.x * std::abs(draw.scale.x), source.size.y * std::abs(draw.scale.y)};
+
+    // Raylib mirrors the image when the source rectangle has a negative size. A negative
+    // scale mirrors too, so it cancels a flip.
+    raylib::Rectangle source_rect = to_raylib(source);
+    if (draw.is_flipped_x != (draw.scale.x < 0.0f))
+    {
+        source_rect.width = -source_rect.width;
+    }
+    if (draw.is_flipped_y != (draw.scale.y < 0.0f))
+    {
+        source_rect.height = -source_rect.height;
+    }
+
+    // The origin is the point of the destination that is placed at its position and rotated
+    // around: the center.
     const raylib::Rectangle destination{draw.position.x, draw.position.y, size.x, size.y};
-    found->Draw(source, destination, to_native(size / 2.0f), draw.rotation * degrees_per_radian,
-                to_native(draw.tint));
+    found->Draw(source_rect, destination, to_raylib(size / 2.0f), to_degrees(draw.rotation),
+                to_raylib(draw.tint));
 }
 
 void Graphics::draw_rect(Rect rect, Color color)
 {
-    to_native(rect).Draw(to_native(color));
+    to_raylib(rect).Draw(to_raylib(color));
 }
 
 void Graphics::draw_rect_outline(Rect rect, float thickness, Color color)
 {
-    to_native(rect).DrawLines(to_native(color), thickness);
+    to_raylib(rect).DrawLines(to_raylib(color), thickness);
 }
 
 void Graphics::draw_circle(Vec2 center, float radius, Color color)
 {
-    to_native(center).DrawCircle(radius, to_native(color));
+    to_raylib(center).DrawCircle(radius, to_raylib(color));
 }
 
 void Graphics::draw_circle_outline(Vec2 center, float radius, Color color)
 {
-    const float step = 2.0f * std::numbers::pi_v<float> / circle_outline_segments;
-    Vec2 previous = center + Vec2{radius, 0.0f};
-    for (int i = 1; i <= circle_outline_segments; ++i)
+    const float step =
+        2.0f * std::numbers::pi_v<float> / static_cast<float>(circle_outline_segments);
+    Vec2 from = center + Vec2{radius, 0.0f};
+    for (int segment = 1; segment <= circle_outline_segments; ++segment)
     {
-        const Vec2 next = center + rotated({radius, 0.0f}, step * static_cast<float>(i));
-        to_native(previous).DrawLine(to_native(next), to_native(color));
-        previous = next;
+        const float angle = step * static_cast<float>(segment);
+        const Vec2 to = center + Vec2{std::cos(angle), std::sin(angle)} * radius;
+        to_raylib(from).DrawLine(to_raylib(to), to_raylib(color));
+        from = to;
     }
 }
 
 void Graphics::draw_line(Vec2 from, Vec2 to, float thickness, Color color)
 {
-    to_native(from).DrawLine(to_native(to), thickness, to_native(color));
+    to_raylib(from).DrawLine(to_raylib(to), thickness, to_raylib(color));
 }
 
 void Graphics::draw_text(std::string_view text, Vec2 position, float size, Color color,
                          Handle<Font> font)
 {
-    raylib::Text native{std::string{text}, size, to_native(color)};
-    m_resources->set_font(native, size, font);
-    native.Draw(to_native(position));
+    const raylib::Font* found = m_resources->fonts.find(font);
+    const raylib::Font& used = found != nullptr ? *found : m_resources->default_font;
+    used.DrawText(std::string{text}, to_raylib(position), size, letter_spacing(used, size),
+                  to_raylib(color));
 }
 
 Vec2 Graphics::measure_text(std::string_view text, float size, Handle<Font> font) const
 {
-    raylib::Text native{std::string{text}, size};
-    m_resources->set_font(native, size, font);
-    const auto measured = native.MeasureEx();
-    return {measured.x, measured.y};
+    const raylib::Font* found = m_resources->fonts.find(font);
+    const raylib::Font& used = found != nullptr ? *found : m_resources->default_font;
+    return to_vec2(used.MeasureText(std::string{text}, size, letter_spacing(used, size)));
 }
 
 Vec2 screen_to_world(const View& view, Vec2 point)
 {
-    return view.target + rotated(point - view.offset, -view.rotation) / view.zoom;
+    return to_vec2(to_camera(view).GetScreenToWorld(to_raylib(point)));
 }
 
 Vec2 world_to_screen(const View& view, Vec2 point)
 {
-    return view.offset + rotated(point - view.target, view.rotation) * view.zoom;
+    return to_vec2(to_camera(view).GetWorldToScreen(to_raylib(point)));
 }
 
 } // namespace ember::platform

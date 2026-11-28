@@ -7,7 +7,6 @@ export import :graphics;
 export import :image;
 export import :input;
 export import :platform_error;
-export import :resource_table;
 export import :window;
 
 import ember.common;

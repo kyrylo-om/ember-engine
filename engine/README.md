@@ -38,6 +38,8 @@ A module also depends on everything its dependencies depend on.
 - Only `platform` uses Raylib. The one exception is `debug`, whose overlay is drawn with
   raygui, a GUI library built on Raylib; it uses them only in its sources.
 - Raylib types never appear in exported declarations.
+- Only `physics` uses Box2D, and only in its sources; Box2D types never appear in exported
+  declarations.
 
 ## Module layout
 
@@ -50,7 +52,8 @@ Every module folder has the same layout:
 ├── <module>.cppm             primary module interface
 ├── <partition>.cppm          interface partitions
 ├── src/                      implementation units
-└── tests/                    unit tests
+├── tests/                    unit tests
+└── benchmarks/               benchmarks, in modules where speed is measured
 ```
 
 The `services/` and `systems/` groups only exist in the folder structure. Everywhere else a

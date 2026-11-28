@@ -30,6 +30,13 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(compiler_warnings)
 include(catch2)
 include(raylib)
+include(box2d)
+
+# C++26 contracts check the preconditions of the engine API. They are checked only in Debug
+# builds. Set after the third-party targets, so it applies to Ember code only.
+add_compile_options(-fcontracts $<$<NOT:$<CONFIG:Debug>>:-fcontract-evaluation-semantic=ignore>)
+# GCC keeps the default handler of contract violations in this library
+link_libraries(stdc++exp)
 
 enable_testing()
 
@@ -37,8 +44,10 @@ add_subdirectory(engine/common)
 add_subdirectory(engine/ecs)
 add_subdirectory(engine/core)
 add_subdirectory(engine/services/platform)
+add_subdirectory(engine/services/assets)
 add_subdirectory(engine/services/debug)
+add_subdirectory(engine/systems/physics)
 add_subdirectory(engine/systems/particles)
 add_subdirectory(engine/systems/render)
 
-add_subdirectory(examples/platform_demo)
+add_subdirectory(examples)
