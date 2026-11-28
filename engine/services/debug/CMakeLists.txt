@@ -31,4 +31,5 @@ ember_enable_warnings(ember_debug)
 ember_add_tests(debug
     tests/console_test.cpp
     tests/debug_overlay_test.cpp
+    tests/inspector_test.cpp
 )
