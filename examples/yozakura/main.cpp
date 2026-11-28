@@ -12,7 +12,11 @@ import ember.ecs;
 import ember.particles;
 import ember.physics;
 import ember.platform;
+import ember.render;
 import std;
+#if EMBER_DEBUG
+import ember.debug;
+#endif
 
 using ember::Color;
 using ember::Handle;
@@ -29,7 +33,9 @@ using ember::ecs::ColliderShape;
 using ember::ecs::Commands;
 using ember::ecs::Emitter;
 using ember::ecs::Entity;
+using ember::ecs::Name;
 using ember::ecs::RigidBody;
+using ember::ecs::Sprite;
 using ember::ecs::Transform;
 using ember::ecs::Velocity;
 using ember::ecs::World;
@@ -38,6 +44,11 @@ using ember::platform::Graphics;
 using ember::platform::Input;
 using ember::platform::Key;
 using ember::platform::Window;
+using ember::render::CircleShape;
+using ember::render::LineShape;
+using ember::render::RectShape;
+using ember::render::Shape;
+using ember::render::ShapeQueue;
 using yozakura::Frame;
 namespace physics = ember::physics;
 namespace platform = ember::platform;
@@ -84,6 +95,35 @@ platform::View scene_view(Vec2 window_size, Vec2 shake = {})
             .zoom = std::min(window_size.x / scene_size.x, window_size.y / scene_size.y)};
 }
 
+// Draw order of the scene, from the back to the front. Within one layer the render system
+// draws the sprites before the shapes, so every step that puts shapes over sprites, or sprites
+// over shapes, has a layer of its own.
+namespace layer
+{
+
+constexpr int sky = 0;
+constexpr int stars = 1;
+constexpr int moon_outer_halo = 2;
+constexpr int moon_inner_halo = 3;
+constexpr int moon = 4;
+constexpr int clouds = 5;
+constexpr int mountain = 6;
+constexpr int mist = 7;
+constexpr int hills = 8;
+constexpr int gate = 9;
+constexpr int lantern_posts = 10;
+constexpr int lantern_glow = 11;
+constexpr int lanterns = 12;
+constexpr int tree = 13;
+constexpr int ground = 14;
+constexpr int spirit_glow = 15;
+constexpr int spirits = 16;
+constexpr int afterimages = 17;
+constexpr int girl_shadow = 18;
+constexpr int girl = 19;
+
+} // namespace layer
+
 // ---------------------------------------------------------------------------------------
 // Components, resources and events of the game.
 // ---------------------------------------------------------------------------------------
@@ -102,11 +142,45 @@ struct Player
     Seconds dash_cooldown{};
 };
 
-/// A shadow the girl leaves behind while she moves: her shape at that moment, fading out.
+/// A shadow the girl leaves behind while she moves: her shape at that moment, fading out. Its
+/// sprite holds the frame and the direction she had.
 struct Afterimage
 {
-    Frame frame = Frame::Standing;
-    bool is_facing_left = false;
+};
+
+/// The picture of the girl. It is a separate entity from her body, so that it can move a
+/// little while she breathes without moving the body that physics simulates.
+struct GirlPicture
+{
+};
+
+/// The shadow of the girl on the ground.
+struct GroundShadow
+{
+};
+
+/// Makes the round sprite of its entity grow and shrink, like a light that breathes or flickers.
+struct Pulse
+{
+    /// Middle size of the sprite in world units.
+    float diameter = 0.0f;
+    /// How much the size grows and shrinks around the middle.
+    float amplitude = 0.0f;
+    /// Speed of the pulse in radians per second.
+    float speed = 0.0f;
+    /// Offset of the pulse, so lights do not pulse in step.
+    float phase = 0.0f;
+};
+
+/// Moves a cloud to the right; a cloud that leaves the scene comes back in on the left.
+struct Drift
+{
+    /// Position of the cloud at the start of the game.
+    float start_x = 0.0f;
+    /// Width of the cloud; it leaves the scene only when it is out of sight.
+    float width = 0.0f;
+    /// Speed in world units per second.
+    float speed = 0.0f;
 };
 
 /// A spirit flame that drifts down and can be caught.
@@ -218,8 +292,14 @@ constexpr Seconds afterimage_interval{0.045f};
 // During a dash the shadows follow each other more closely.
 constexpr Seconds dash_afterimage_interval{0.012f};
 constexpr Seconds afterimage_lifetime{0.32f};
+constexpr Color afterimage_color{70, 26, 130, 255};
+constexpr float strongest_afterimage = 0.5f;
 
 constexpr float spirit_radius = 11.0f;
+constexpr float spirit_glow_diameter = 96.0f;
+constexpr float spirit_glow_pulse_speed = 6.0f;
+constexpr float spirit_glow_pulse = 14.0f;
+constexpr float spirit_glow_alpha = 0.55f;
 constexpr float catch_distance = 54.0f;
 constexpr float spawn_margin = 60.0f;
 constexpr float spawn_y = -30.0f;
@@ -316,6 +396,43 @@ Emitter smoke_emitter()
 }
 
 // ---------------------------------------------------------------------------------------
+// Sprites.
+// ---------------------------------------------------------------------------------------
+
+constexpr std::array<float, 3> lantern_positions{420.0f, 540.0f, 660.0f};
+constexpr float lantern_y = 318.0f;
+
+// The shadow on the ground shrinks and fades as she jumps higher.
+constexpr Vec2 ground_shadow_size{84.0f, 18.0f};
+constexpr float ground_shadow_offset = 2.0f;
+constexpr float ground_shadow_alpha = 0.6f;
+
+// Scale that stretches a texture to a size in world units.
+Vec2 scale_to(const Graphics& graphics, Handle<ember::Texture> texture, Vec2 size)
+{
+    const Vec2 texture_size = graphics.texture_size(texture).value_or({1.0f, 1.0f});
+    return {size.x / texture_size.x, size.y / texture_size.y};
+}
+
+// Creates an entity that shows a whole texture with its center at a point, stretched to a size.
+Entity add_image(World& world, Handle<ember::Texture> texture, Vec2 center, Vec2 size, int layer,
+                 Color tint = Color::white)
+{
+    const Entity entity = world.create();
+    world.add<Transform>(entity, {.position = center,
+                                  .scale = scale_to(world.resource<Graphics>(), texture, size)});
+    world.add<Sprite>(entity, {.texture = texture, .tint = tint, .layer = layer});
+    return entity;
+}
+
+// Part of the sprite sheet of the girl, or of its silhouette, that holds one frame.
+Rect frame_source(Frame frame)
+{
+    return {.position = {yozakura::frame_size.x * static_cast<float>(frame), 0.0f},
+            .size = yozakura::frame_size};
+}
+
+// ---------------------------------------------------------------------------------------
 // Starting the game.
 // ---------------------------------------------------------------------------------------
 
@@ -381,13 +498,100 @@ void add_obstacle(World& world, Vec2 center, Vec2 size)
     world.add<Collider>(obstacle, {.shape = ColliderShape::Box, .size = size});
 }
 
-void create_scene(World& world)
+void add_sky(World& world, const GameAssets& assets)
 {
-    // Looks at the middle of the scene, like the view the scene is drawn with, so particles
-    // are drawn at the same coordinates as everything else.
-    const Entity camera = world.create();
-    world.add<ember::ecs::Camera>(camera, {.position = scene_size / 2.0f});
+    add_image(world, assets.sky, {scene_size.x / 2.0f, ground_y / 2.0f}, {scene_size.x, ground_y},
+              layer::sky);
+}
 
+void add_moon(World& world, const GameAssets& assets)
+{
+    constexpr Vec2 center{600.0f, 122.0f};
+    constexpr float diameter = 150.0f;
+    constexpr float halo_diameter = 520.0f;
+    constexpr float inner_halo_diameter = 280.0f;
+    constexpr Color halo_color{255, 130, 190, 70};
+    constexpr Color inner_halo_color{255, 210, 230, 110};
+    // The halo slowly grows and shrinks, as if the moon were breathing.
+    constexpr float pulse_speed = 0.8f;
+    constexpr float pulse_size = 18.0f;
+
+    const Entity halo = add_image(world, assets.glow, center, {halo_diameter, halo_diameter},
+                                  layer::moon_outer_halo, halo_color);
+    world.add<Pulse>(halo, {halo_diameter, pulse_size, pulse_speed});
+    const Entity inner_halo =
+        add_image(world, assets.glow, center, {inner_halo_diameter, inner_halo_diameter},
+                  layer::moon_inner_halo, inner_halo_color);
+    world.add<Pulse>(inner_halo, {inner_halo_diameter, pulse_size, pulse_speed});
+    world.add<Name>(add_image(world, assets.moon, center, {diameter, diameter}, layer::moon),
+                    {"moon"});
+}
+
+void add_clouds(World& world, const GameAssets& assets)
+{
+    struct Cloud
+    {
+        float start_x = 0.0f;
+        float y = 0.0f;
+        Vec2 size{};
+        float speed = 0.0f;
+        std::uint8_t alpha = 0;
+    };
+    constexpr std::array<Cloud, 4> clouds{
+        Cloud{100.0f, 90.0f, {300.0f, 80.0f}, 9.0f, 70},
+        Cloud{560.0f, 150.0f, {380.0f, 90.0f}, 14.0f, 90},
+        Cloud{820.0f, 60.0f, {240.0f, 60.0f}, 6.0f, 60},
+        Cloud{340.0f, 210.0f, {420.0f, 70.0f}, 18.0f, 50},
+    };
+    constexpr Color cloud_color{196, 150, 214, 255};
+
+    for (const Cloud& cloud : clouds)
+    {
+        Color tint = cloud_color;
+        tint.a = cloud.alpha;
+        const Entity entity = add_image(world, assets.cloud, {cloud.start_x, cloud.y}, cloud.size,
+                                        layer::clouds, tint);
+        world.add<Drift>(entity,
+                         {.start_x = cloud.start_x, .width = cloud.size.x, .speed = cloud.speed});
+    }
+}
+
+void add_landscape(World& world, const GameAssets& assets)
+{
+    constexpr Vec2 mountain_size{640.0f, 240.0f};
+    constexpr float mountain_x = 330.0f;
+    constexpr float hills_height = 128.0f;
+    // Mist at the foot of the mountain, which makes it look far away.
+    constexpr Vec2 mist_size{1100.0f, 190.0f};
+    constexpr Color mist_color{232, 112, 150, 90};
+
+    add_image(world, assets.mountain, {mountain_x, ground_y - mountain_size.y / 2.0f},
+              mountain_size, layer::mountain);
+    add_image(world, assets.glow, {scene_size.x / 2.0f, ground_y}, mist_size, layer::mist,
+              mist_color);
+    add_image(world, assets.hills, {scene_size.x / 2.0f, ground_y - hills_height / 2.0f},
+              {scene_size.x, hills_height}, layer::hills);
+}
+
+void add_lantern_lights(World& world, const GameAssets& assets)
+{
+    constexpr float glow_diameter = 170.0f;
+    constexpr float flicker_speed = 5.0f;
+    constexpr float flicker_size = 14.0f;
+    constexpr Color glow_color{255, 130, 70, 120};
+
+    for (const float x : lantern_positions)
+    {
+        const Entity light = add_image(world, assets.glow, {x, lantern_y},
+                                       {glow_diameter, glow_diameter}, layer::lantern_glow,
+                                       glow_color);
+        // Each lantern flickers at its own moment.
+        world.add<Pulse>(light, {glow_diameter, flicker_size, flicker_speed, x});
+    }
+}
+
+void add_girl(World& world, const GameAssets& assets)
+{
     const Entity player = world.create();
     world.add<Transform>(player, {.position = {scene_size.x / 2.0f, player_ground_y}});
     world.add<Velocity>(player);
@@ -396,6 +600,38 @@ void create_scene(World& world)
     world.add<RigidBody>(player, {.friction = 0.0f, .is_rotation_fixed = true});
     world.add<Collider>(player, {.shape = ColliderShape::Box, .size = girl_size});
     world.add<Player>(player);
+    world.add<Name>(player, {"girl"});
+
+    // The picture and the shadow follow the body; show_girl() moves them every frame.
+    const Entity picture = world.create();
+    world.add<Transform>(picture, {.position = {scene_size.x / 2.0f, player_ground_y},
+                                   .scale = {girl_scale, girl_scale}});
+    world.add<Sprite>(picture, {.texture = assets.girl,
+                                .source = frame_source(Frame::Standing),
+                                .layer = layer::girl});
+    world.add<GirlPicture>(picture);
+
+    const Entity shadow = add_image(world, assets.shadow, {scene_size.x / 2.0f, ground_y},
+                                    ground_shadow_size, layer::girl_shadow);
+    world.add<GroundShadow>(shadow);
+}
+
+void create_scene(World& world)
+{
+    // Looks at the middle of the scene. The render system and the particles draw the world
+    // through it, and the HUD uses the same view without the shake.
+    const Entity camera = world.create();
+    world.add<ember::ecs::Camera>(camera, {.position = scene_size / 2.0f});
+    world.add<Name>(camera, {"camera"});
+    world.resource<ember::render::ActiveCamera>().entity = camera;
+
+    const GameAssets& assets = world.resource<GameAssets>();
+    add_sky(world, assets);
+    add_moon(world, assets);
+    add_clouds(world, assets);
+    add_landscape(world, assets);
+    add_lantern_lights(world, assets);
+    add_girl(world, assets);
 
     add_obstacle(world, {scene_size.x / 2.0f, ground_y + ground_thickness / 2.0f},
                  {scene_size.x, ground_thickness});
@@ -408,6 +644,7 @@ void create_scene(World& world)
     const Entity tree_petals = world.create();
     world.add<Transform>(tree_petals, {.position = tree_crown});
     world.add<Emitter>(tree_petals, tree_petal_emitter());
+    world.add<Name>(tree_petals, {"tree petals"});
 
     constexpr int petal_emitter_count = 7;
     constexpr float petal_emitter_y = -20.0f;
@@ -467,8 +704,23 @@ void play(World& world, Handle<ember::Sound> sound, float volume)
     }
 }
 
+// True while the console of the debug overlay takes the typed text, so the keys must not move
+// the girl.
+bool is_console_typing([[maybe_unused]] const World& world)
+{
+#if EMBER_DEBUG
+    return world.resource<ember::debug::DebugOverlay>().is_console_focused();
+#else
+    return false;
+#endif
+}
+
 void handle_keys(World& world)
 {
+    if (is_console_typing(world))
+    {
+        return;
+    }
     const Input& input = world.resource<Input>();
     Game& game = world.resource<Game>();
 
@@ -570,9 +822,15 @@ void leave_afterimages(World& world)
         // the scheduler applies them after the stage.
         Commands& commands = world.commands();
         const Entity afterimage = commands.create();
-        commands.add<Transform>(afterimage, transform);
-        commands.add<Afterimage>(afterimage, {.frame = animation_frame(player, elapsed),
-                                              .is_facing_left = player.is_facing_left});
+        commands.add<Transform>(afterimage, {.position = transform.position,
+                                             .scale = {girl_scale, girl_scale}});
+        commands.add<Sprite>(afterimage,
+                             {.texture = world.resource<GameAssets>().girl_silhouette,
+                              .source = frame_source(animation_frame(player, elapsed)),
+                              .tint = faded(afterimage_color, strongest_afterimage),
+                              .layer = layer::afterimages,
+                              .is_flipped_x = player.is_facing_left});
+        commands.add<Afterimage>(afterimage);
         commands.add<Expiring>(afterimage,
                                {.remaining = afterimage_lifetime, .lifetime = afterimage_lifetime});
     }
@@ -633,15 +891,29 @@ void spawn_spirits(World& world)
     const float x = position(game.random);
     const bool is_golden = golden(game.random);
 
+    const Color color = is_golden ? spirit_gold : spirit_blue;
+    const float spirit_phase = phase(game.random);
+    const Handle<ember::Texture> glow = world.resource<GameAssets>().glow;
+
     Commands& commands = world.commands();
     const Entity spirit = commands.create();
-    commands.add<Transform>(spirit, {.position = {x, spawn_y}});
+    commands.add<Transform>(
+        spirit, {.position = {x, spawn_y},
+                 .scale = scale_to(world.resource<Graphics>(), glow,
+                                   {spirit_glow_diameter, spirit_glow_diameter})});
     commands.add<Spirit>(spirit,
                          {.center_x = x,
-                          .phase = phase(game.random),
+                          .phase = spirit_phase,
                           .fall_speed = is_golden ? fall_speed * golden_fall_factor : fall_speed,
                           .is_golden = is_golden});
-    commands.add<Emitter>(spirit, flame_emitter(is_golden ? spirit_gold : spirit_blue));
+    commands.add<Emitter>(spirit, flame_emitter(color));
+    // The sprite is the glow around the spirit; queue_spirits() draws the flame itself.
+    commands.add<Sprite>(spirit, {.texture = glow,
+                                  .tint = faded(color, spirit_glow_alpha),
+                                  .layer = layer::spirit_glow});
+    commands.add<Pulse>(spirit, {spirit_glow_diameter, spirit_glow_pulse, spirit_glow_pulse_speed,
+                                 spirit_phase});
+    commands.add<Name>(spirit, {is_golden ? "golden spirit" : "spirit"});
 }
 
 void catch_spirits(World& world)
@@ -775,31 +1047,98 @@ void update_camera(World& world)
 }
 
 // ---------------------------------------------------------------------------------------
-// Drawing.
+// Animation of the sprites. The render plugin draws them; these systems only change their
+// components.
 // ---------------------------------------------------------------------------------------
 
-// Draws a whole texture with its center at a point, stretched to a size.
-void draw_image(Graphics& graphics, Handle<ember::Texture> texture, Vec2 center, Vec2 size,
-                Color tint = Color::white)
+float elapsed_seconds(const World& world)
 {
-    const Vec2 texture_size = graphics.texture_size(texture).value_or({1.0f, 1.0f});
-    graphics.draw_texture(texture, {.position = center,
-                                    .scale = {size.x / texture_size.x, size.y / texture_size.y},
-                                    .tint = tint});
+    return static_cast<float>(world.resource<Time>().elapsed.count());
 }
 
-// A round glow, drawn under lights.
-void draw_glow(Graphics& graphics, const GameAssets& assets, Vec2 center, float diameter,
-               Color color)
+void pulse_lights(World& world)
 {
-    draw_image(graphics, assets.glow, center, {diameter, diameter}, color);
+    const Graphics& graphics = world.resource<Graphics>();
+    const float elapsed = elapsed_seconds(world);
+    for (auto [entity, pulse, sprite, transform] : world.view<const Pulse, const Sprite, Transform>())
+    {
+        const float diameter =
+            pulse.diameter + pulse.amplitude * std::sin(elapsed * pulse.speed + pulse.phase);
+        transform.scale = scale_to(graphics, sprite.texture, {diameter, diameter});
+    }
 }
 
-void draw_sky(Graphics& graphics, const GameAssets& assets, float elapsed)
+void drift_clouds(World& world)
 {
-    draw_image(graphics, assets.sky, {scene_size.x / 2.0f, ground_y / 2.0f},
-               {scene_size.x, ground_y});
+    const float elapsed = elapsed_seconds(world);
+    for (auto [entity, drift, transform] : world.view<const Drift, Transform>())
+    {
+        const float path = scene_size.x + drift.width;
+        transform.position.x =
+            std::fmod(drift.start_x + elapsed * drift.speed, path) - drift.width / 2.0f;
+    }
+}
 
+// Moves the picture and the shadow of the girl to her body and picks the frame of her
+// animation.
+void show_girl(World& world)
+{
+    // While she stands, the girl moves up and down a little, as if breathing.
+    constexpr float breath_speed = 3.0f;
+    constexpr float breath_height = 2.0f;
+    constexpr float highest_jump = 260.0f;
+    constexpr float smallest_shadow = 0.45f;
+
+    const Graphics& graphics = world.resource<Graphics>();
+    const float elapsed = elapsed_seconds(world);
+    for (auto [player_entity, player, body] : world.view<const Player, const Transform>())
+    {
+        const bool is_idle = player.is_on_ground && !player.is_running;
+        const float breath = is_idle ? breath_height * std::sin(elapsed * breath_speed) : 0.0f;
+        for (auto [entity, picture, transform, sprite] :
+             world.view<const GirlPicture, Transform, Sprite>())
+        {
+            transform.position = body.position + Vec2{0.0f, breath};
+            sprite.source = frame_source(animation_frame(player, elapsed));
+            sprite.is_flipped_x = player.is_facing_left;
+        }
+
+        const float height =
+            std::clamp((player_ground_y - body.position.y) / highest_jump, 0.0f, 1.0f);
+        const float shadow_scale = std::lerp(1.0f, smallest_shadow, height);
+        for (auto [entity, shadow, transform, sprite] :
+             world.view<const GroundShadow, Transform, Sprite>())
+        {
+            transform.position = {body.position.x, ground_y + ground_shadow_offset};
+            transform.scale =
+                scale_to(graphics, sprite.texture, ground_shadow_size * shadow_scale);
+            sprite.tint = faded(Color::white, ground_shadow_alpha * shadow_scale);
+        }
+    }
+}
+
+void fade_afterimages(World& world)
+{
+    for (auto [entity, afterimage, expiring, sprite] :
+         world.view<const Afterimage, const Expiring, Sprite>())
+    {
+        sprite.tint = faded(afterimage_color,
+                            strongest_afterimage * (expiring.remaining / expiring.lifetime));
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Shapes of the scene. The render system clears its shape queue after every frame, so these
+// systems add the shapes again every frame.
+// ---------------------------------------------------------------------------------------
+
+void add_rect(ShapeQueue& shapes, Rect rect, Color color, int layer)
+{
+    shapes.add(Shape{RectShape{rect}, color, layer});
+}
+
+void queue_stars(ShapeQueue& shapes, float elapsed)
+{
     // The same stars every frame: the generator starts from the same seed. Each star
     // twinkles at its own speed.
     constexpr int star_count = 90;
@@ -816,77 +1155,13 @@ void draw_sky(Graphics& graphics, const GameAssets& assets, float elapsed)
         const Vec2 position{x(random), y(random)};
         const float star_size = size(random);
         const float twinkle = (std::sin(elapsed * speed(random) + position.x) + 1.0f) / 2.0f;
-        graphics.draw_rect({.position = position, .size = {star_size, star_size}},
-                           faded(star_color, std::lerp(dimmest, 1.0f, twinkle)));
+        add_rect(shapes, {.position = position, .size = {star_size, star_size}},
+                 faded(star_color, std::lerp(dimmest, 1.0f, twinkle)), layer::stars);
     }
-}
-
-void draw_moon(Graphics& graphics, const GameAssets& assets, float elapsed)
-{
-    constexpr Vec2 center{600.0f, 122.0f};
-    constexpr float diameter = 150.0f;
-    constexpr float halo_diameter = 520.0f;
-    constexpr float inner_halo_diameter = 280.0f;
-    constexpr Color halo_color{255, 130, 190, 70};
-    constexpr Color inner_halo_color{255, 210, 230, 110};
-    // The halo slowly grows and shrinks, as if the moon were breathing.
-    constexpr float pulse_speed = 0.8f;
-    constexpr float pulse_size = 18.0f;
-
-    const float pulse = pulse_size * std::sin(elapsed * pulse_speed);
-    draw_glow(graphics, assets, center, halo_diameter + pulse, halo_color);
-    draw_glow(graphics, assets, center, inner_halo_diameter + pulse, inner_halo_color);
-    draw_image(graphics, assets.moon, center, {diameter, diameter});
-}
-
-void draw_clouds(Graphics& graphics, const GameAssets& assets, float elapsed)
-{
-    struct Cloud
-    {
-        float start_x = 0.0f;
-        float y = 0.0f;
-        Vec2 size{};
-        float speed = 0.0f;
-        std::uint8_t alpha = 0;
-    };
-    constexpr std::array<Cloud, 4> clouds{
-        Cloud{100.0f, 90.0f, {300.0f, 80.0f}, 9.0f, 70},
-        Cloud{560.0f, 150.0f, {380.0f, 90.0f}, 14.0f, 90},
-        Cloud{820.0f, 60.0f, {240.0f, 60.0f}, 6.0f, 60},
-        Cloud{340.0f, 210.0f, {420.0f, 70.0f}, 18.0f, 50},
-    };
-    constexpr Color cloud_color{196, 150, 214, 255};
-
-    for (const Cloud& cloud : clouds)
-    {
-        // A cloud that leaves the scene on the right comes back in on the left.
-        const float path = scene_size.x + cloud.size.x;
-        const float x =
-            std::fmod(cloud.start_x + elapsed * cloud.speed, path) - cloud.size.x / 2.0f;
-        Color tint = cloud_color;
-        tint.a = cloud.alpha;
-        draw_image(graphics, assets.cloud, {x, cloud.y}, cloud.size, tint);
-    }
-}
-
-void draw_landscape(Graphics& graphics, const GameAssets& assets)
-{
-    constexpr Vec2 mountain_size{640.0f, 240.0f};
-    constexpr float mountain_x = 330.0f;
-    constexpr float hills_height = 128.0f;
-    // Mist at the foot of the mountain, which makes it look far away.
-    constexpr Vec2 mist_size{1100.0f, 190.0f};
-    constexpr Color mist_color{232, 112, 150, 90};
-
-    draw_image(graphics, assets.mountain, {mountain_x, ground_y - mountain_size.y / 2.0f},
-               mountain_size);
-    draw_image(graphics, assets.glow, {scene_size.x / 2.0f, ground_y}, mist_size, mist_color);
-    draw_image(graphics, assets.hills, {scene_size.x / 2.0f, ground_y - hills_height / 2.0f},
-               {scene_size.x, hills_height});
 }
 
 // A torii, the gate of a shrine: two pillars, two beams and a dark roof.
-void draw_gate(Graphics& graphics)
+void queue_gate(ShapeQueue& shapes)
 {
     constexpr float center_x = 210.0f;
     constexpr float pillar_width = 22.0f;
@@ -908,63 +1183,59 @@ void draw_gate(Graphics& graphics)
     {
         return Rect{.position = {x - size.x / 2.0f, y}, .size = size};
     };
+    const auto add = [&shapes](Rect rect, Color color)
+    {
+        add_rect(shapes, rect, color, layer::gate);
+    };
 
     for (const float side : {-1.0f, 1.0f})
     {
         const float x = center_x + side * pillar_distance / 2.0f;
-        graphics.draw_rect(centered_rect(x, top, {pillar_width, pillar_height}), red);
-        graphics.draw_rect({.position = {x + pillar_width / 2.0f - shadow_width, top},
-                            .size = {shadow_width, pillar_height}},
-                           red_shadow);
-        graphics.draw_rect(centered_rect(x, ground_y - foot.y, foot), dark);
+        add(centered_rect(x, top, {pillar_width, pillar_height}), red);
+        add({.position = {x + pillar_width / 2.0f - shadow_width, top},
+             .size = {shadow_width, pillar_height}},
+            red_shadow);
+        add(centered_rect(x, ground_y - foot.y, foot), dark);
     }
-    graphics.draw_rect(centered_rect(center_x, top - top_beam.y, top_beam), red);
-    graphics.draw_rect(centered_rect(center_x, top - top_beam.y - roof.y, roof), dark);
-    graphics.draw_rect(centered_rect(center_x, top + lower_beam_drop, lower_beam), red);
-    graphics.draw_rect(
-        centered_rect(center_x, top + lower_beam_drop + lower_beam.y - 2.0f, {lower_beam.x, 4.0f}),
+    add(centered_rect(center_x, top - top_beam.y, top_beam), red);
+    add(centered_rect(center_x, top - top_beam.y - roof.y, roof), dark);
+    add(centered_rect(center_x, top + lower_beam_drop, lower_beam), red);
+    add(centered_rect(center_x, top + lower_beam_drop + lower_beam.y - 2.0f, {lower_beam.x, 4.0f}),
         red_shadow);
-    graphics.draw_rect(
-        centered_rect(center_x, top + lower_beam_drop / 2.0f - tablet.y / 2.0f, tablet), dark);
+    add(centered_rect(center_x, top + lower_beam_drop / 2.0f - tablet.y / 2.0f, tablet), dark);
 }
 
-// Paper lanterns on posts, with a warm light that flickers.
-void draw_lanterns(Graphics& graphics, const GameAssets& assets, float elapsed)
+// Paper lanterns on posts. Their light is a sprite between the posts and the lanterns.
+void queue_lanterns(ShapeQueue& shapes)
 {
-    constexpr std::array<float, 3> positions{420.0f, 540.0f, 660.0f};
-    constexpr float lantern_y = 318.0f;
     constexpr Vec2 body{24.0f, 32.0f};
     constexpr Vec2 light{10.0f, 24.0f};
     constexpr Vec2 cap{16.0f, 5.0f};
     constexpr float post_width = 4.0f;
-    constexpr float glow_diameter = 170.0f;
-    constexpr float flicker_speed = 5.0f;
-    constexpr float flicker_size = 14.0f;
     constexpr Color paper{255, 112, 64, 255};
     constexpr Color flame{255, 214, 150, 255};
     constexpr Color wood{34, 18, 40, 255};
-    constexpr Color glow_color{255, 130, 70, 120};
 
-    for (const float x : positions)
+    for (const float x : lantern_positions)
     {
         const Vec2 center{x, lantern_y};
-        // Each lantern flickers at its own moment.
-        const float flicker = flicker_size * std::sin(elapsed * flicker_speed + x);
-        graphics.draw_rect({.position = {x - post_width / 2.0f, lantern_y},
-                            .size = {post_width, ground_y - lantern_y}},
-                           wood);
-        draw_glow(graphics, assets, center, glow_diameter + flicker, glow_color);
-        graphics.draw_rect({.position = center - body / 2.0f, .size = body}, paper);
-        graphics.draw_rect({.position = center - light / 2.0f, .size = light}, flame);
-        graphics.draw_rect(
-            {.position = {x - cap.x / 2.0f, lantern_y - body.y / 2.0f - cap.y}, .size = cap}, wood);
-        graphics.draw_rect({.position = {x - cap.x / 2.0f, lantern_y + body.y / 2.0f}, .size = cap},
-                           wood);
+        add_rect(shapes,
+                 {.position = {x - post_width / 2.0f, lantern_y},
+                  .size = {post_width, ground_y - lantern_y}},
+                 wood, layer::lantern_posts);
+        add_rect(shapes, {.position = center - body / 2.0f, .size = body}, paper, layer::lanterns);
+        add_rect(shapes, {.position = center - light / 2.0f, .size = light}, flame,
+                 layer::lanterns);
+        add_rect(shapes,
+                 {.position = {x - cap.x / 2.0f, lantern_y - body.y / 2.0f - cap.y}, .size = cap},
+                 wood, layer::lanterns);
+        add_rect(shapes, {.position = {x - cap.x / 2.0f, lantern_y + body.y / 2.0f}, .size = cap},
+                 wood, layer::lanterns);
     }
 }
 
 // A cherry tree in bloom: a trunk with branches and a crown of blossom made of many circles.
-void draw_tree(Graphics& graphics)
+void queue_tree(ShapeQueue& shapes)
 {
     constexpr Vec2 root{835.0f, ground_y};
     constexpr Vec2 fork{828.0f, 330.0f};
@@ -976,12 +1247,13 @@ void draw_tree(Graphics& graphics)
     constexpr Color bark_shadow{38, 22, 36, 255};
     constexpr float shadow_offset = 7.0f;
 
-    graphics.draw_line(root, fork, trunk_width, bark);
-    graphics.draw_line(root + Vec2{shadow_offset, 0.0f}, fork + Vec2{shadow_offset, 0.0f},
-                       trunk_width / 2.0f, bark_shadow);
+    shapes.add(Shape{LineShape{root, fork, trunk_width}, bark, layer::tree});
+    shapes.add(Shape{LineShape{root + Vec2{shadow_offset, 0.0f}, fork + Vec2{shadow_offset, 0.0f},
+                               trunk_width / 2.0f},
+                     bark_shadow, layer::tree});
     for (const Vec2 end : branch_ends)
     {
-        graphics.draw_line(fork, end, branch_width, bark);
+        shapes.add(Shape{LineShape{fork, end, branch_width}, bark, layer::tree});
     }
 
     // The blossom is drawn in three layers from dark to light, which gives the crown depth.
@@ -1004,10 +1276,11 @@ void draw_tree(Graphics& graphics)
     std::minstd_rand random{11};
     std::uniform_real_distribution<float> angle{0.0f, 2.0f * pi};
     std::uniform_real_distribution<float> unit{0.0f, 1.0f};
-    for (const BlossomLayer& layer : layers)
+    for (const BlossomLayer& blossom_layer : layers)
     {
-        std::uniform_real_distribution<float> radius{layer.min_radius, layer.max_radius};
-        for (int blossom = 0; blossom < layer.count; ++blossom)
+        std::uniform_real_distribution<float> radius{blossom_layer.min_radius,
+                                                     blossom_layer.max_radius};
+        for (int blossom = 0; blossom < blossom_layer.count; ++blossom)
         {
             // The square root spreads the points evenly over the ellipse instead of
             // crowding them in the middle.
@@ -1015,12 +1288,13 @@ void draw_tree(Graphics& graphics)
             const float direction = angle(random);
             const Vec2 offset{std::cos(direction) * crown_half_size.x * distance,
                               std::sin(direction) * crown_half_size.y * distance};
-            graphics.draw_circle(crown_center + offset, radius(random), layer.color);
+            shapes.add(Shape{CircleShape{crown_center + offset, radius(random)},
+                             blossom_layer.color, layer::tree});
         }
     }
 }
 
-void draw_ground(Graphics& graphics)
+void queue_ground(ShapeQueue& shapes)
 {
     constexpr Color ground_color{16, 9, 28, 255};
     constexpr Color edge_color{92, 40, 96, 255};
@@ -1028,11 +1302,11 @@ void draw_ground(Graphics& graphics)
     constexpr Color fallen_petal{255, 170, 200, 255};
     constexpr int fallen_petal_count = 70;
 
-    graphics.draw_rect(
-        {.position = {0.0f, ground_y}, .size = {scene_size.x, scene_size.y - ground_y}},
-        ground_color);
-    graphics.draw_rect({.position = {0.0f, ground_y}, .size = {scene_size.x, edge_height}},
-                       edge_color);
+    add_rect(shapes,
+             {.position = {0.0f, ground_y}, .size = {scene_size.x, scene_size.y - ground_y}},
+             ground_color, layer::ground);
+    add_rect(shapes, {.position = {0.0f, ground_y}, .size = {scene_size.x, edge_height}},
+             edge_color, layer::ground);
 
     // Petals that have already fallen lie on the ground; the ones further down are fainter.
     std::minstd_rand random{23};
@@ -1043,102 +1317,48 @@ void draw_ground(Graphics& graphics)
     {
         const float petal_depth = depth(random);
         const float petal_size = size(random);
-        graphics.draw_rect({.position = {x(random), ground_y + edge_height +
-                                                        petal_depth * (scene_size.y - ground_y)},
-                            .size = {petal_size, petal_size / 2.0f}},
-                           faded(fallen_petal, 1.0f - petal_depth));
+        add_rect(shapes,
+                 {.position = {x(random),
+                               ground_y + edge_height + petal_depth * (scene_size.y - ground_y)},
+                  .size = {petal_size, petal_size / 2.0f}},
+                 faded(fallen_petal, 1.0f - petal_depth), layer::ground);
     }
 }
 
-void draw_spirits(Graphics& graphics, const GameAssets& assets, const World& world, float elapsed)
+void queue_scenery(World& world)
 {
-    constexpr float glow_diameter = 96.0f;
-    constexpr float pulse_speed = 6.0f;
-    constexpr float pulse_size = 14.0f;
-    constexpr float glow_alpha = 0.55f;
+    ShapeQueue& shapes = world.resource<ShapeQueue>();
+    queue_stars(shapes, elapsed_seconds(world));
+    queue_gate(shapes);
+    queue_lanterns(shapes);
+    queue_tree(shapes);
+    queue_ground(shapes);
+}
 
-    for (auto [entity, spirit, transform] : world.view<Spirit, Transform>())
+// The flame of a spirit, in front of its glow, which is the sprite of the spirit.
+void queue_spirits(World& world)
+{
+    ShapeQueue& shapes = world.resource<ShapeQueue>();
+    for (auto [entity, spirit, transform] : world.view<const Spirit, const Transform>())
     {
         const Color color = spirit.is_golden ? spirit_gold : spirit_blue;
-        const float pulse = pulse_size * std::sin(elapsed * pulse_speed + spirit.phase);
-        draw_glow(graphics, assets, transform.position, glow_diameter + pulse,
-                  faded(color, glow_alpha));
-        graphics.draw_circle(transform.position, spirit_radius, color);
-        graphics.draw_circle(transform.position, spirit_radius / 2.0f, Color::white);
+        shapes.add(Shape{CircleShape{transform.position, spirit_radius}, color, layer::spirits});
+        shapes.add(Shape{CircleShape{transform.position, spirit_radius / 2.0f}, Color::white,
+                         layer::spirits});
     }
 }
 
-// One frame of the sprite sheet of the girl, or of its silhouette.
-platform::TextureDraw girl_draw(Frame frame, Vec2 position, bool is_facing_left, Color tint)
+// ---------------------------------------------------------------------------------------
+// The HUD. The render system has no text, so the HUD is drawn with the graphics service, on
+// top of the world and the particles.
+// ---------------------------------------------------------------------------------------
+
+// Draws a whole texture with its center at a point, stretched to a size.
+void draw_image(Graphics& graphics, Handle<ember::Texture> texture, Vec2 center, Vec2 size,
+                Color tint = Color::white)
 {
-    return {.source = {.position = {yozakura::frame_size.x * static_cast<float>(frame), 0.0f},
-                       .size = yozakura::frame_size},
-            .position = position,
-            .scale = {girl_scale, girl_scale},
-            .tint = tint,
-            .is_flipped_x = is_facing_left};
-}
-
-void draw_girl(Graphics& graphics, const GameAssets& assets, const World& world, float elapsed)
-{
-    constexpr Color shadow_color{70, 26, 130, 255};
-    constexpr float strongest_shadow = 0.5f;
-    for (auto [entity, afterimage, transform, expiring] :
-         world.view<Afterimage, Transform, Expiring>())
-    {
-        const float alpha = strongest_shadow * (expiring.remaining / expiring.lifetime);
-        graphics.draw_texture(assets.girl_silhouette,
-                              girl_draw(afterimage.frame, transform.position,
-                                        afterimage.is_facing_left, faded(shadow_color, alpha)));
-    }
-
-    // While she stands, the girl moves up and down a little, as if breathing.
-    constexpr float breath_speed = 3.0f;
-    constexpr float breath_height = 2.0f;
-    // The shadow on the ground shrinks and fades as she jumps higher.
-    constexpr Vec2 ground_shadow_size{84.0f, 18.0f};
-    constexpr float ground_shadow_offset = 2.0f;
-    constexpr float ground_shadow_alpha = 0.6f;
-    constexpr float highest_jump = 260.0f;
-    constexpr float smallest_shadow = 0.45f;
-
-    for (auto [entity, player, transform] : world.view<Player, Transform>())
-    {
-        const float height =
-            std::clamp((player_ground_y - transform.position.y) / highest_jump, 0.0f, 1.0f);
-        const float shadow_scale = std::lerp(1.0f, smallest_shadow, height);
-        draw_image(graphics, assets.shadow, {transform.position.x, ground_y + ground_shadow_offset},
-                   ground_shadow_size * shadow_scale,
-                   faded(Color::white, ground_shadow_alpha * shadow_scale));
-
-        const bool is_idle = player.is_on_ground && !player.is_running;
-        const float breath = is_idle ? breath_height * std::sin(elapsed * breath_speed) : 0.0f;
-        graphics.draw_texture(assets.girl, girl_draw(animation_frame(player, elapsed),
-                                                     transform.position + Vec2{0.0f, breath},
-                                                     player.is_facing_left, Color::white));
-    }
-}
-
-// Drawn before the particles, so petals and flames are in front of the scene.
-void draw_scene(World& world)
-{
-    Graphics& graphics = world.resource<Graphics>();
-    const GameAssets& assets = world.resource<GameAssets>();
-    const Game& game = world.resource<Game>();
-    const auto elapsed = static_cast<float>(world.resource<Time>().elapsed.count());
-
-    graphics.begin_view(scene_view(world.resource<Window>().size(), game.shake_offset));
-    draw_sky(graphics, assets, elapsed);
-    draw_moon(graphics, assets, elapsed);
-    draw_clouds(graphics, assets, elapsed);
-    draw_landscape(graphics, assets);
-    draw_gate(graphics);
-    draw_lanterns(graphics, assets, elapsed);
-    draw_tree(graphics);
-    draw_ground(graphics);
-    draw_spirits(graphics, assets, world, elapsed);
-    draw_girl(graphics, assets, world, elapsed);
-    graphics.end_view();
+    graphics.draw_texture(
+        texture, {.position = center, .scale = scale_to(graphics, texture, size), .tint = tint});
 }
 
 // Text with a dark copy behind it, which keeps it readable on any background.
@@ -1297,11 +1517,21 @@ int main()
     app.add_system(Stage::Update, "float_scores", float_scores);
     app.add_system(Stage::Update, "remove_expired", remove_expired);
     app.add_system(Stage::PostUpdate, "update_camera", update_camera);
+    app.add_system(Stage::PostUpdate, "pulse_lights", pulse_lights);
+    app.add_system(Stage::PostUpdate, "drift_clouds", drift_clouds);
+    app.add_system(Stage::PostUpdate, "show_girl", show_girl);
+    app.add_system(Stage::PostUpdate, "fade_afterimages", fade_afterimages);
+    app.add_system(Stage::PostUpdate, "queue_scenery", queue_scenery);
+    app.add_system(Stage::PostUpdate, "queue_spirits", queue_spirits);
 
-    // The order of the systems in Stage::Render is the drawing order: scene, particles, text.
-    app.add_system(Stage::Render, "draw_scene", draw_scene);
+    // The order of the systems in Stage::Render is the drawing order: the sprites and shapes
+    // of the scene, particles, the HUD and, in debug builds, the debug overlay.
+    app.add_plugin(ember::render::RenderPlugin{});
     app.add_plugin(ember::particles::ParticlePlugin{});
     app.add_system(Stage::Render, "draw_hud", draw_hud);
+#if EMBER_DEBUG
+    app.add_plugin(ember::debug::DebugPlugin{});
+#endif
 
     app.run();
     return 0;
