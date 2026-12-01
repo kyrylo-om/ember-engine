@@ -27,7 +27,37 @@ struct ParticleStorage
     // Gives every spawner its own seed. Seeds that differ only by one would make the first
     // particles of the emitters nearly the same.
     std::mt19937 seeds{};
+    // Simulates the emitters in parallel; empty when ParticleSettings::worker_threads is 1.
+    std::optional<core::ThreadPool> threads{};
 };
+
+// The work of one emitter in a frame. Emitters share no data, so their work can run on
+// different threads.
+struct EmitterUpdate
+{
+    EmitterParticles* particles = nullptr;
+    ecs::Emitter* emitter = nullptr;
+    Vec2 position{};
+};
+
+void update_emitter(const EmitterUpdate& update, const ParticleSettings& settings,
+                    core::Seconds delta)
+{
+    EmitterParticles& particles = *update.particles;
+    const ecs::Emitter& emitter = *update.emitter;
+
+    // Existing particles move before new ones are emitted, so a new particle is first
+    // seen at the position of the emitter with age 0.
+    if (settings.use_simd)
+    {
+        particles.pool.simulate_simd(delta, emitter.acceleration, emitter.lifetime);
+    }
+    else
+    {
+        particles.pool.simulate_scalar(delta, emitter.acceleration, emitter.lifetime);
+    }
+    particles.spawner.spawn(*update.emitter, update.position, delta, particles.pool);
+}
 
 void remove_particles_without_emitter(ParticleStorage& storage, const ecs::World& world)
 {
@@ -47,6 +77,9 @@ void simulate_particles(ecs::World& world)
 
     remove_particles_without_emitter(storage, world);
 
+    // Finding and creating the pools changes the shared map and seed generator, so it runs
+    // here, before the emitters are simulated in parallel.
+    std::vector<EmitterUpdate> updates;
     for (auto [entity, transform, emitter] : world.view<const ecs::Transform, ecs::Emitter>())
     {
         auto found = storage.emitters.find(entity);
@@ -58,19 +91,24 @@ void simulate_particles(ecs::World& world)
                                      ParticleSpawner{seed})
                         .first;
         }
-        EmitterParticles& particles = found->second;
+        updates.push_back(
+            {.particles = &found->second, .emitter = &emitter, .position = transform.position});
+    }
 
-        // Existing particles move before new ones are emitted, so a new particle is first
-        // seen at the position of the emitter with age 0.
-        if (settings.use_simd)
+    const auto update_one = [&updates, &settings, delta](std::size_t index)
+    {
+        update_emitter(updates[index], settings, delta);
+    };
+    if (storage.threads.has_value())
+    {
+        storage.threads->for_each_index(updates.size(), update_one);
+    }
+    else
+    {
+        for (std::size_t index = 0; index < updates.size(); ++index)
         {
-            particles.pool.simulate_simd(delta, emitter.acceleration, emitter.lifetime);
+            update_one(index);
         }
-        else
-        {
-            particles.pool.simulate_scalar(delta, emitter.acceleration, emitter.lifetime);
-        }
-        particles.spawner.spawn(emitter, transform.position, delta, particles.pool);
     }
 }
 
@@ -149,7 +187,12 @@ void draw_particles(ecs::World& world)
 void ParticlePlugin::build(core::Application& app) const
 {
     app.world().insert_resource(settings);
-    app.world().insert_resource(ParticleStorage{});
+    ParticleStorage storage{};
+    if (settings.worker_threads != 1)
+    {
+        storage.threads.emplace(settings.worker_threads);
+    }
+    app.world().insert_resource(std::move(storage));
     app.add_system(core::Stage::Update, "simulate_particles", simulate_particles);
     app.add_system(core::Stage::Render, "draw_particles", draw_particles);
 }

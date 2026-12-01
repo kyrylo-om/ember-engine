@@ -21,6 +21,11 @@ struct ParticleSettings
     /// Whether particles are simulated with `std::simd`. The scalar version is used for
     /// testing and for comparing performance.
     bool use_simd = true;
+    /// Number of threads that simulate emitters in parallel; 0 uses one per hardware
+    /// thread, 1 simulates on the calling thread without starting any. Handing the work to
+    /// the threads costs about 0.2 ms per frame, so threads pay off only with many particles,
+    /// around a million. Read when the plugin is added.
+    std::size_t worker_threads = 1;
 };
 
 /// Simulates the particles of all emitters in `Stage::Update` and draws them in
@@ -30,7 +35,8 @@ struct ParticleSettings
 /// when the system first sees it. Each update moves and ages the live particles, removes
 /// those older than `ecs::Emitter::lifetime`, then emits new ones at the position of the
 /// entity. When the entity is destroyed or loses one of the two components, its particles
-/// disappear.
+/// disappear. Emitters share no data, so they can be simulated in parallel on a
+/// `core::ThreadPool`, see `ParticleSettings::worker_threads`.
 ///
 /// A particle is drawn as a square whose size and color change from the start to the end
 /// values of its emitter over its life. Particles are drawn in world coordinates through

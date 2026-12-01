@@ -195,6 +195,28 @@ TEST_CASE("the simd and scalar simulation give the same number of particles")
     CHECK(particle_count(app.world()) == 30);
 }
 
+TEST_CASE("emitters simulated on one thread and on several give the same particles")
+{
+    const std::size_t worker_threads = GENERATE(std::size_t{1}, std::size_t{4});
+    Application app;
+    app.add_plugin(ParticlePlugin{.settings = {.worker_threads = worker_threads}});
+    Emitter emitter = steady_emitter();
+    emitter.lifetime = frame * 3;
+    for (int index = 0; index < 16; ++index)
+    {
+        add_emitter(app, emitter);
+    }
+
+    for (int index = 0; index < 8; ++index)
+    {
+        app.update(frame);
+    }
+
+    // 2 particles per frame and emitter, alive during the frame they are emitted in and
+    // two more.
+    CHECK(particle_count(app.world()) == 16 * 6);
+}
+
 // Needs a display; skipped on a machine without one.
 TEST_CASE("particles are drawn in a window through a camera")
 {

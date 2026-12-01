@@ -112,14 +112,28 @@ TEST_CASE("a frame of the particle plugin")
     constexpr std::size_t particles_per_emitter = 1024;
     constexpr int warm_up_frames = 90;
 
+    struct Variant
+    {
+        bool use_simd = true;
+        // 1 runs on the calling thread, 0 on one thread per hardware thread.
+        std::size_t worker_threads = 1;
+        std::string_view name;
+    };
+    constexpr std::array variants{
+        Variant{.use_simd = true, .worker_threads = 1, .name = "simd"},
+        Variant{.use_simd = false, .worker_threads = 1, .name = "scalar"},
+        Variant{.use_simd = true, .worker_threads = 0, .name = "simd, all threads"},
+    };
+
     for (const int emitter_count : {10, 100, 1000})
     {
-        for (const bool use_simd : {true, false})
+        for (const Variant& variant : variants)
         {
             Application app;
             app.add_plugin(
                 ParticlePlugin{.settings = {.max_particles_per_emitter = particles_per_emitter,
-                                            .use_simd = use_simd}});
+                                            .use_simd = variant.use_simd,
+                                            .worker_threads = variant.worker_threads}});
             for (int index = 0; index < emitter_count; ++index)
             {
                 const Entity entity = app.world().create();
@@ -134,8 +148,7 @@ TEST_CASE("a frame of the particle plugin")
             }
 
             BENCHMARK(std::format("{} emitters, {} particles, {}", emitter_count,
-                                  ember::particles::particle_count(app.world()),
-                                  use_simd ? "simd" : "scalar"))
+                                  ember::particles::particle_count(app.world()), variant.name))
             {
                 app.update(frame);
                 return ember::particles::particle_count(app.world());
