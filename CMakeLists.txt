@@ -31,6 +31,7 @@ include(compiler_warnings)
 include(catch2)
 include(raylib)
 include(box2d)
+include(stdexec)
 
 # C++26 contracts check the preconditions of the engine API. They are checked only in Debug
 # builds. Set after the third-party targets, so it applies to Ember code only.

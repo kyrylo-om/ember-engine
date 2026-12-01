@@ -26,8 +26,8 @@ sudo apt install ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor
     libxi-dev libgl1-mesa-dev
 ```
 
-Raylib and raylib-cpp are downloaded by CMake on the first configure, so that step needs
-network access.
+Raylib, raylib-cpp, Box2D and stdexec are downloaded by CMake on the first configure, so
+that step needs network access.
 
 Configure, build and run the tests in one step:
 
