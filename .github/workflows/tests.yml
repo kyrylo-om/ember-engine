@@ -28,7 +28,9 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ninja-build libx11-dev \
             libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
-          curl -fsSL https://github.com/Kitware/CMake/releases/download/v4.2.3/cmake-4.2.3-linux-x86_64.tar.gz \
+          # GitHub sometimes answers downloads with a temporary server error, so retry
+          curl -fsSL --retry 5 --retry-delay 5 \
+            https://github.com/Kitware/CMake/releases/download/v4.2.3/cmake-4.2.3-linux-x86_64.tar.gz \
             | tar -xz --strip-components=1 -C /usr/local
           # The presets call the compiler g++-16, the image installs it as g++
           ln -s "$(command -v g++)" /usr/local/bin/g++-16
