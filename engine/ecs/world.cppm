@@ -312,7 +312,7 @@ const SparseSet<T>* World::find_set() const
 template <typename T>
 void Commands::add(Entity entity, T component)
 {
-    m_operations.emplace_back(
+    record(
         [entity, component = std::move(component)](World& world) mutable
         {
             if (world.is_alive(entity))
@@ -325,7 +325,7 @@ void Commands::add(Entity entity, T component)
 template <typename T>
 void Commands::remove(Entity entity)
 {
-    m_operations.emplace_back([entity](World& world) { world.remove<T>(entity); });
+    record([entity](World& world) { world.remove<T>(entity); });
 }
 
 } // namespace ember::ecs

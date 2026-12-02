@@ -13,6 +13,10 @@ class World;
 /// A system that iterates a view must not create or destroy entities or add or remove
 /// components directly. It records these changes here, and the world applies them in
 /// recording order in `World::apply_commands()`. The scheduler calls it after every stage.
+///
+/// Commands can be recorded from several threads at the same time, for example by systems
+/// that the scheduler runs in parallel. The order of commands recorded at the same time
+/// from different threads is not specified.
 class Commands
 {
 public:
@@ -54,9 +58,14 @@ private:
     /// Creates an empty command list that reserves entities in the given world.
     explicit Commands(World& world);
 
+    // Appends a change under the lock, so several threads can record at the same time.
+    void record(std::move_only_function<void(World&)> operation);
+
     World* m_world = nullptr;
     // Recorded changes in recording order.
     std::vector<std::move_only_function<void(World&)>> m_operations{};
+    // Guards m_operations and the entities that create() reserves in the world.
+    std::mutex m_mutex{};
 };
 
 } // namespace ember::ecs

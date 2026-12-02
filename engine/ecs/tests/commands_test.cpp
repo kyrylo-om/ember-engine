@@ -206,3 +206,36 @@ TEST_CASE("commands can change entities while a view is iterated")
     CHECK_FALSE(world.is_alive(entities[0]));
     CHECK(world.is_alive(entities[1]));
 }
+
+TEST_CASE("commands can be recorded from several threads at the same time")
+{
+    constexpr int thread_count = 4;
+    constexpr int entities_per_thread = 250;
+    World world;
+    Commands& commands = world.commands();
+
+    {
+        std::vector<std::jthread> threads;
+        for (int thread = 0; thread < thread_count; ++thread)
+        {
+            threads.emplace_back(
+                [&commands]
+                {
+                    for (int index = 0; index < entities_per_thread; ++index)
+                    {
+                        commands.add(commands.create(), Health{1});
+                    }
+                });
+        }
+    }
+    world.apply_commands();
+
+    // Every thread got its own entities: none was reserved twice, so every one is alive and
+    // has its component.
+    int total = 0;
+    for (auto [entity, health] : world.view<Health>())
+    {
+        total += health.value;
+    }
+    CHECK(total == thread_count * entities_per_thread);
+}
