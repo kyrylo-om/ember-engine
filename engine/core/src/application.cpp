@@ -7,7 +7,8 @@ namespace ember::core
 {
 
 Application::Application(ApplicationConfig config)
-    : m_config{config}, m_fixed_timestep{config.fixed_step, config.max_fixed_steps}
+    : m_config{config}, m_scheduler{config.worker_threads},
+      m_fixed_timestep{config.fixed_step, config.max_fixed_steps}
 {
     contract_assert(config.fixed_step > Seconds::zero());
     contract_assert(config.max_fixed_steps > 0);
@@ -22,6 +23,13 @@ Application::~Application() = default;
 Application& Application::add_system(Stage stage, std::string_view name, System system)
 {
     m_scheduler.add_system(stage, name, std::move(system));
+    return *this;
+}
+
+Application& Application::add_system(Stage stage, std::string_view name, System system,
+                                     Access access)
+{
+    m_scheduler.add_system(stage, name, std::move(system), std::move(access));
     return *this;
 }
 

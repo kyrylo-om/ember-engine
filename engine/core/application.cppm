@@ -27,6 +27,9 @@ struct ApplicationConfig
     Seconds max_frame_time{0.25f};
     /// Maximum number of fixed steps per frame.
     int max_fixed_steps = 5;
+    /// Number of threads that run systems with declared access in parallel; 0 uses one per
+    /// hardware thread, 1 runs every system on the main thread. See `Scheduler`.
+    std::size_t worker_threads = 1;
 };
 
 /// Event that asks the application to stop, for example when the window is closed. The
@@ -65,6 +68,16 @@ public:
     /// @param system The system to run.
     /// @return This application, so calls can be chained.
     Application& add_system(Stage stage, std::string_view name, System system);
+
+    /// Adds a system that may run in parallel with neighbouring systems of its stage whose
+    /// access does not conflict with its own. Systems that use the window, graphics or
+    /// audio must not declare access: those run only on the main thread.
+    /// @param stage Stage in which the system runs.
+    /// @param name Name of the system, used in logs and profiling.
+    /// @param system The system to run.
+    /// @param access Types that the system reads and writes.
+    /// @return This application, so calls can be chained.
+    Application& add_system(Stage stage, std::string_view name, System system, Access access);
 
     /// Returns the world with all entities and resources.
     ecs::World& world();

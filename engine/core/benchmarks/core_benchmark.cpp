@@ -4,6 +4,7 @@ import ember.core;
 import ember.ecs;
 import std;
 
+using ember::core::Access;
 using ember::core::Application;
 using ember::core::EventBus;
 using ember::core::FixedTimestep;
@@ -74,6 +75,42 @@ TEST_CASE("running systems")
             scheduler.run_stage(Stage::Update, world);
             return calls;
         };
+    }
+}
+
+TEST_CASE("running systems in parallel")
+{
+    // Systems that each sum their own array, like systems that update different components.
+    constexpr int system_count = 8;
+    for (const std::size_t values_per_system : {std::size_t{1'000}, std::size_t{100'000}})
+    {
+        for (const std::size_t worker_threads : {std::size_t{1}, std::size_t{0}})
+        {
+            Scheduler scheduler{worker_threads};
+            World world;
+            std::vector<std::vector<float>> arrays(system_count,
+                                                   std::vector<float>(values_per_system, 1.0f));
+            std::vector<float> sums(system_count);
+            for (int index = 0; index < system_count; ++index)
+            {
+                const auto position = static_cast<std::size_t>(index);
+                scheduler.add_system(
+                    Stage::Update, "sum",
+                    [&arrays, &sums, position](World&)
+                    {
+                        sums[position] =
+                            std::ranges::fold_left(arrays[position], 0.0f, std::plus{});
+                    },
+                    Access{});
+            }
+
+            BENCHMARK(std::format("{} systems, {} values each, {}", system_count, values_per_system,
+                                  worker_threads == 1 ? "one thread" : "all threads"))
+            {
+                scheduler.run_stage(Stage::Update, world);
+                return sums.front();
+            };
+        }
     }
 }
 
