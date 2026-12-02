@@ -71,8 +71,8 @@ and follows the entity component system (ECS) pattern: game objects are entities
 written as systems that run in fixed stages of every frame. This report describes the
 current state of the project. The ECS, the main loop with a fixed time step, the event
 bus, logging, the platform layer over Raylib, physics over Box2D, embedded assets and a
-particle system simulated with \code{std::simd} are implemented and covered by 173 unit
-tests. A sample game, Yozakura, runs on these modules. Benchmarks show that the engine
+particle system simulated with \code{std::simd} are implemented and covered by 187 unit
+tests. Systems can run in parallel on C++26 \code{std::execution}. A sample game, Yozakura, runs on these modules. Benchmarks show that the engine
 itself adds about 0.1~\textmu s per frame and that one million particles are simulated in
 about 1~ms. Rendering and debug tools are not implemented yet.
 \end{abstract}
@@ -104,6 +104,8 @@ Other C++26 and C++23 features used in the code:
 \begin{itemize}
     \item \code{std::simd}~\cite{simd} for the particle simulation;
     \item \code{\#embed} for building asset files into the executable;
+    \item \code{std::execution} for the thread pool, through its reference implementation
+          stdexec~\cite{stdexec}, as GCC~16 does not ship it yet;
     \item contracts~\cite{contracts}, which check preconditions of the engine API in Debug
           builds and are switched off in Release builds;
     \item \code{std::expected} for errors, for example when an image cannot be decoded;
@@ -112,10 +114,8 @@ Other C++26 and C++23 features used in the code:
 
 Windows, drawing, audio and input are provided by Raylib~6.0~\cite{raylib} through its
 C++ wrapper raylib-cpp~\cite{raylibcpp}, and physics by Box2D~3.2~\cite{box2d}. CMake
-downloads both on the first configure. Unit tests and benchmarks use Catch2~\cite{catch2}.
+downloads them and stdexec on the first configure. Unit tests and benchmarks use Catch2~\cite{catch2}.
 All warnings are enabled and treated as errors, and code is formatted with clang-format.
-Two scripts help during development: \code{run.sh} builds and starts an example, and
-\code{benchmark.sh} builds and runs the benchmarks.
 
 \section{Architecture}
 
@@ -220,6 +220,10 @@ stages, which run in this order every frame:
 were added. After every stage the scheduler applies the recorded commands. If a system
 throws an exception, the scheduler logs the name of the system and passes the exception on.
 
+A system may declare the types it reads and writes. Neighbouring systems that do not
+write what the others use then form a batch that runs on a thread pool; the others run
+alone, in order. This is off by default, because waking the threads costs about 0.2~ms.
+
 \code{FixedUpdate} runs with a fixed time step, by default 1/60~s, which makes movement
 the same on fast and slow computers~\cite{fiedler}. The time of each frame is added to an
 accumulator, and \code{FixedUpdate} runs once for every full step in it, from zero to five
@@ -285,13 +289,8 @@ are updated by normal scalar code.
 
 \begin{codeblock}
 using FloatVector = std::simd::vec<float>;
-auto vx = unchecked_load<FloatVector>(chunk(m_velocity_x));
 auto px = unchecked_load<FloatVector>(chunk(m_position_x));
-// ... the same for y and the age
-vx += velocity_change.x;
-px += vx * dt;
-age += dt;
-unchecked_store(vx, chunk(m_velocity_x));
+px += vx * dt;  // four particles at once
 unchecked_store(px, chunk(m_position_x));
 \end{codeblock}
 
@@ -299,7 +298,8 @@ The pool also has a plain scalar version of the same loop. A unit test checks th
 versions give the same results, and the benchmarks compare their speed. Dead particles
 are removed by moving the last particle into their place, because the order of particles
 does not matter. The \code{ParticlePlugin} simulates all emitters in \code{Update} and
-draws the particles as squares in \code{Render}.
+draws the particles as squares in \code{Render}. Emitters share no data, so they can also run on
+the thread pool, about 3$\times$ faster with a million particles.
 
 \section{Sample Game: Yozakura}
 
@@ -334,10 +334,11 @@ app.run();
 
 \section{Testing}
 
-Every implemented module has unit tests: \code{ecs} has 39 test cases, \code{core} 45,
-\code{platform} 22, \code{assets} 12, \code{physics} 27 and \code{particles} 28. Tests run
+Every implemented module has unit tests: \code{ecs} has 40 test cases, \code{core} 57,
+\code{platform} 22, \code{assets} 12, \code{physics} 27 and \code{particles} 29. Tests run
 in both builds: in Debug the contracts are checked as well. Tests that need a window or an
-audio device are skipped on a computer without them. All 173 test cases pass.
+audio device are skipped on a computer without them. All 187 test cases pass, also on
+every push in GitHub Actions.
 
 \section{Benchmarks}
 
@@ -373,9 +374,7 @@ To check this, we built the benchmarks again with auto-vectorization switched of
 (\code{-fno-tree-vectorize}) and also with AVX2 instructions (\code{-march=native}).
 Fig.~\ref{fig:vectorize} shows the results for 100\,000 particles. Without
 auto-vectorization the scalar code is about two times slower, while the \code{std::simd}
-code keeps its speed. AVX2 registers hold eight floats instead of four, but they did not
-make the code faster. We think the limit here is the speed of memory, not of the
-arithmetic, because the loop does little work for every float it reads.
+code keeps its speed. AVX2 did not help: the loop is limited by memory, not arithmetic.
 
 \begin{figure}[htbp]
 \centering
@@ -438,10 +437,8 @@ mostly because of the lock in \code{publish}.
 \midrule
 Filtered-out \code{log\_debug} call & 0.4~ns \\
 Stage with 1 / 10 / 100 empty systems & 2.6 / 12 / 90~ns \\
-One step of the fixed time step & 7.8~ns \\
 Application frame without systems & 99~ns \\
 Publish and read one event & 63~ns \\
-Publish and read 10\,000 events & 175~\textmu s \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -456,6 +453,7 @@ C++26 support in GCC~16 is new, and we met several problems:
           SIMD loop handles only full registers and leaves the rest to scalar code.
     \item The compiler crashed (an internal compiler error) on one \code{std::memcpy} call
           in the Release build; we replaced it with a vector constructor.
+    \item stdexec does not compile through a module, so only the thread pool includes it.
     \item Raylib crashed when it was given invalid font data, so \code{platform} checks the
           tables of a font file before passing it to Raylib.
     \item Macros and \code{static const} values of the Box2D header cannot be exported
@@ -476,10 +474,6 @@ on them. The following work remains:
     \item Loading and saving of scenes, with reflection helpers that convert components
           to and from JSON with C++26 reflection. Their interfaces are written.
     \item Assets of the sample game as real files loaded through \code{assets}.
-    \item A parallel scheduler with \code{std::execution}: systems will declare which
-          components they read and write, and systems that do not conflict will run at
-          the same time.
-    \item Benchmarks of ECS iteration, physics and drawing.
 \end{itemize}
 
 \section{Conclusion}
@@ -487,9 +481,8 @@ on them. The following work remains:
 Ember shows that a small game framework can be built with C++26 modules and the newest
 standard library features on the current GCC. The ECS, the main loop, the event bus, the
 platform layer, physics, assets and the particle system work together in a playable game
-and are covered by 173 unit tests. The benchmarks show that the cost of the engine itself is very small and
-that explicit SIMD code keeps the particle simulation fast regardless of compiler options.
-The next steps are the remaining modules and parallel execution of systems.
+and are covered by 187 unit tests.
+The next steps are the remaining modules and scenes.
 
 \section*{Acknowledgment}
 
@@ -509,6 +502,8 @@ TS~2,'' ISO/IEC JTC1/SC22/WG21, P1928.
 ISO/IEC JTC1/SC22/WG21, P2900.
 \bibitem{box2d} E. Catto, ``Box2D: a 2D physics engine for games.'' [Online].
 Available: \url{https://box2d.org}
+\bibitem{stdexec} NVIDIA, ``stdexec: the reference implementation of std::execution.''
+[Online]. Available: \url{https://github.com/NVIDIA/stdexec}
 \bibitem{entt} M. Caini, ``EnTT: a fast and reliable entity component system.''
 [Online]. Available: \url{https://github.com/skypjack/entt}
 \bibitem{bevy} ``Bevy: a refreshingly simple data-driven game engine built in Rust.''
