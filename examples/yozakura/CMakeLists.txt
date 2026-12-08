@@ -9,9 +9,14 @@ target_sources(yozakura
 
 target_link_libraries(yozakura PRIVATE
     ember::core
+    ember::debug
     ember::particles
     ember::physics
     ember::platform
+    ember::render
 )
+
+# The debug overlay is added only to the debug build.
+target_compile_definitions(yozakura PRIVATE EMBER_DEBUG=$<CONFIG:Debug>)
 
 ember_enable_warnings(yozakura)

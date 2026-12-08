@@ -8,8 +8,28 @@ target_sources(ember_debug
             console.cppm
             debug_overlay.cppm
             inspector.cppm
+    PRIVATE
+        src/console.cpp
+        src/debug_overlay.cpp
+        src/debug_plugin.cpp
+        src/inspector.cpp
 )
 
-target_link_libraries(ember_debug PUBLIC ember::platform)
+# raygui's implementation lives in its header and is compiled in this one file.
+set_source_files_properties(src/debug_overlay.cpp
+    PROPERTIES COMPILE_DEFINITIONS RAYGUI_IMPLEMENTATION)
+
+target_link_libraries(ember_debug
+    PUBLIC
+        ember::platform
+    PRIVATE
+        ember_raygui
+)
 
 ember_enable_warnings(ember_debug)
+
+ember_add_tests(debug
+    tests/console_test.cpp
+    tests/debug_overlay_test.cpp
+    tests/inspector_test.cpp
+)

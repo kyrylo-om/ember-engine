@@ -14,9 +14,10 @@ examples are used to try out a single module during development.
 
 ## Examples
 
-| Name       | What it shows                                                                  |
-|------------|--------------------------------------------------------------------------------|
-| `yozakura` | A small game: input, a fixed time step, events, commands, particles and sound  |
+| Name          | What it shows                                                                  |
+|---------------|--------------------------------------------------------------------------------|
+| `yozakura`    | A small game on all modules: input, physics, events, render, particles, debug  |
+| `render_demo` | Render: sprites, a moving camera, culling, layers, shapes; the debug overlay   |
 
 An example may have more source files than `main.cpp`; `yozakura` keeps its pictures and
 sounds, which are made in code, in two modules of their own.

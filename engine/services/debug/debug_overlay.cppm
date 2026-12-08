@@ -1,5 +1,6 @@
 export module ember.debug:debug_overlay;
 
+import :inspector;
 import ember.core;
 import ember.ecs;
 import std;
@@ -66,6 +67,18 @@ public:
     /// Selects the entity shown in the inspector.
     /// @param entity Entity to show; the null entity clears the selection.
     void select(ecs::Entity entity);
+
+    /// Returns true while the console input line takes the typed text. Keys that show or hide
+    /// the overlay must not act then.
+    bool is_console_focused() const;
+
+    /// Draws the overlay if it is visible. The debug plugin calls it in `Stage::Render`.
+    /// @param frame_time Length of the current frame.
+    /// @param entities Entities listed by the inspector. Clicking one selects it.
+    /// @return The line confirmed in the console input in this frame, if there is one.
+    /// @note Needs an open window and a started frame.
+    [[nodiscard]] std::optional<std::string> draw(core::Seconds frame_time,
+                                                  std::span<const EntitySummary> entities);
 
 private:
     // The log sink refers to this state, so it needs a stable address while the overlay

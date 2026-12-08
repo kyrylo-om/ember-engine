@@ -1,6 +1,7 @@
 // What the entity inspector knows about entities. The world cannot list all its entities, so
-// the inspector shows those with an ecs::Name, and only the names of their components: their
-// values need reflection, which the component registry does not provide yet.
+// the inspector shows those with an ecs::Name, and only the names of the engine components they
+// have: the world cannot list the component types of an entity, and their values need
+// reflection.
 export module ember.debug:inspector;
 
 import ember.ecs;
@@ -16,8 +17,8 @@ struct EntitySummary
     ecs::Entity entity{};
     /// Value of its `ecs::Name`; empty if it has none.
     std::string name{};
-    /// Names of its components registered in the `ecs::ComponentRegistry`, in registration
-    /// order.
+    /// Names of the engine components it has, such as "Transform" or "Sprite". Components
+    /// defined by a game are not listed.
     std::vector<std::string_view> components{};
 };
 
@@ -33,8 +34,7 @@ std::vector<ecs::Entity> named_entities(const ecs::World& world);
 std::vector<ecs::Entity> find_entities(const ecs::World& world, std::string_view name);
 
 /// Describes an entity for the inspector.
-/// @param world World with the entity and, optionally, an `ecs::ComponentRegistry` resource.
-/// Without a registry the summary lists no components.
+/// @param world World with the entity.
 /// @param entity Entity to describe.
 /// @return The summary, or `std::nullopt` if the entity is not alive.
 [[nodiscard]] std::optional<EntitySummary> inspect(const ecs::World& world, ecs::Entity entity);
