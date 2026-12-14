@@ -20,6 +20,8 @@ constexpr float margin = 10.0f;
 constexpr float row_height = 20.0f;
 constexpr float panel_header_height = 28.0f;
 constexpr float side_panel_width = 280.0f;
+// Wider than the statistics, because field values such as colors are long
+constexpr float inspector_panel_width = 400.0f;
 constexpr float stats_panel_min_rows = 2.0f;
 constexpr float log_panel_height = 220.0f;
 constexpr float input_height = 28.0f;
@@ -59,6 +61,8 @@ struct DebugOverlay::State
     bool is_console_focused = false;
     std::array<char, console_input_size> console_input{};
     ecs::Entity selected{};
+    // How far the fields of the selected entity are scrolled; raygui changes it.
+    ::Vector2 inspector_scroll{};
     std::map<std::string, std::string, std::less<>> stats{};
     // Log messages arrive from any thread; the rest is used only by the main thread.
     mutable std::mutex log_mutex{};
@@ -97,40 +101,78 @@ struct DebugOverlay::State
 
     void draw_inspector(std::span<const EntitySummary> entities, float screen_width, float height)
     {
-        const ::Rectangle panel{screen_width - side_panel_width - margin, margin, side_panel_width,
-                                height};
+        const ::Rectangle panel{screen_width - inspector_panel_width - margin, margin,
+                                inspector_panel_width, height};
         GuiPanel(panel, "Inspector");
 
+        // The list takes at most half of the rows, so there is room for the selected entity
+        const float list_rows =
+            std::min(static_cast<float>(entities.size()),
+                     std::floor((height - panel_header_height) / row_height / 2.0f));
+        const EntitySummary* shown = nullptr;
         float index = 0.0f;
-        const float max_rows = (height - panel_header_height) / row_height;
         for (const EntitySummary& summary : entities)
         {
-            if (index >= max_rows)
+            if (summary.entity == selected)
             {
-                return;
+                shown = &summary;
             }
-            const std::string label =
-                summary.name.empty() ? std::format("#{}", summary.entity.index) : summary.name;
-            if (GuiButton(row(panel, index), label.c_str()) != 0)
-            {
-                selected = summary.entity;
-            }
-            index += 1.0f;
-
-            if (summary.entity != selected)
+            if (index >= list_rows)
             {
                 continue;
             }
-            for (const std::string_view component : summary.components)
+            const std::string label =
+                summary.name.empty() ? std::format("#{}", summary.entity.index) : summary.name;
+            if (GuiButton(row(panel, index), label.c_str()) != 0 && selected != summary.entity)
             {
-                if (index >= max_rows)
-                {
-                    return;
-                }
-                GuiLabel(row(panel, index), std::format("  {}", component).c_str());
-                index += 1.0f;
+                selected = summary.entity;
+                inspector_scroll = {};
+            }
+            index += 1.0f;
+        }
+        if (shown != nullptr)
+        {
+            const float top = panel.y + panel_header_height + list_rows * row_height + margin;
+            draw_fields(*shown, {panel.x + margin, top, panel.width - 2.0f * margin,
+                                 panel.y + panel.height - top - margin});
+        }
+    }
+
+    // Draws the components of an entity with their fields in a scrollable area, because a
+    // single entity can have more fields than fit into the panel.
+    void draw_fields(const EntitySummary& summary, ::Rectangle bounds)
+    {
+        std::vector<std::string> lines{};
+        for (const ComponentSummary& component : summary.components)
+        {
+            lines.emplace_back(component.name);
+            for (const ecs::ComponentField& field : component.fields)
+            {
+                lines.push_back(std::format("  {}: {}", field.name, field.value));
             }
         }
+
+        // As wide as the area inside the border and the vertical scroll bar, so that only the
+        // vertical scroll bar appears
+        const auto inner_width = bounds.width -
+                                 2.0f * static_cast<float>(GuiGetStyle(DEFAULT, BORDER_WIDTH)) -
+                                 static_cast<float>(GuiGetStyle(LISTVIEW, SCROLLBAR_WIDTH));
+        const ::Rectangle content{0.0f, 0.0f, inner_width,
+                                  static_cast<float>(lines.size()) * row_height};
+        ::Rectangle view{};
+        GuiScrollPanel(bounds, nullptr, content, &inspector_scroll, &view);
+
+        BeginScissorMode(static_cast<int>(view.x), static_cast<int>(view.y),
+                         static_cast<int>(view.width), static_cast<int>(view.height));
+        float index = 0.0f;
+        for (const std::string& line : lines)
+        {
+            GuiLabel({view.x + margin, view.y + inspector_scroll.y + index * row_height,
+                      view.width - margin, row_height},
+                     line.c_str());
+            index += 1.0f;
+        }
+        EndScissorMode();
     }
 
     std::optional<std::string> draw_log(float screen_width, float screen_height)

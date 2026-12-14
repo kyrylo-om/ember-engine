@@ -4,12 +4,35 @@ import ember.debug;
 import ember.ecs;
 import std;
 
+using ember::debug::EntitySummary;
 using ember::debug::find_entities;
 using ember::debug::inspect;
 using ember::debug::named_entities;
+using ember::ecs::ComponentField;
+using ember::ecs::ComponentRegistry;
 using ember::ecs::Entity;
 using ember::ecs::Name;
 using ember::ecs::World;
+
+namespace
+{
+
+struct Score
+{
+    int points = 0;
+};
+
+std::vector<std::string_view> component_names(const EntitySummary& summary)
+{
+    std::vector<std::string_view> names{};
+    for (const auto& component : summary.components)
+    {
+        names.push_back(component.name);
+    }
+    return names;
+}
+
+} // namespace
 
 TEST_CASE("named entities are listed sorted by name")
 {
@@ -48,7 +71,56 @@ TEST_CASE("the summary lists the name and the engine components of an entity")
     REQUIRE(summary.has_value());
     CHECK(summary->entity == player);
     CHECK(summary->name == "player");
-    CHECK(summary->components == std::vector<std::string_view>{"Name", "Transform", "Sprite"});
+    CHECK(component_names(*summary) ==
+          std::vector<std::string_view>{"Name", "Transform", "Sprite"});
+}
+
+TEST_CASE("the summary lists the fields of every component with their values")
+{
+    World world{};
+    const Entity player = world.create();
+    world.add<ember::ecs::RigidBody>(player, {.type = ember::ecs::BodyType::Static, .mass = 2.5f});
+
+    const std::optional summary = inspect(world, player);
+
+    REQUIRE(summary.has_value());
+    REQUIRE(summary->components.size() == 1);
+    const std::vector<ComponentField>& fields = summary->components.front().fields;
+    REQUIRE(fields.size() == 6);
+    CHECK(fields[0].name == "type");
+    CHECK(fields[0].value == "Static");
+    CHECK(fields[1].name == "mass");
+    CHECK(fields[1].value == "2.5");
+}
+
+TEST_CASE("components registered in the world are listed")
+{
+    World world{};
+    world.insert_resource(ComponentRegistry{}).register_component<Score>();
+    const Entity player = world.create();
+    world.add<Score>(player, {.points = 42});
+
+    const std::optional summary = inspect(world, player);
+
+    REQUIRE(summary.has_value());
+    REQUIRE(summary->components.size() == 1);
+    CHECK(summary->components.front().name == "Score");
+    REQUIRE(summary->components.front().fields.size() == 1);
+    CHECK(summary->components.front().fields.front().value == "42");
+}
+
+TEST_CASE("components that are not registered are not listed")
+{
+    World world{};
+    world.insert_resource(ComponentRegistry{});
+    const Entity player = world.create();
+    world.add<Name>(player, {"player"});
+    world.add<Score>(player);
+
+    const std::optional summary = inspect(world, player);
+
+    REQUIRE(summary.has_value());
+    CHECK(component_names(*summary) == std::vector<std::string_view>{"Name"});
 }
 
 TEST_CASE("a destroyed entity cannot be inspected")

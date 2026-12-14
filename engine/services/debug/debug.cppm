@@ -32,7 +32,8 @@ struct DebugSettings
 /// - `help`: lists the commands;
 /// - `quit`: asks the application to exit;
 /// - `entities`: lists the entities with a name;
-/// - `inspect <name>`: selects an entity by name and lists its components;
+/// - `inspect <name>`: selects an entity by name and lists its components with the values
+///   of their fields;
 /// - `log_level <trace|debug|info|warning|error>`: sets the lowest level of written logs.
 ///
 /// Its systems:

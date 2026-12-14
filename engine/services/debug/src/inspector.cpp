@@ -9,14 +9,16 @@ namespace ember::debug
 namespace
 {
 
-template <typename T>
-void add_if_present(const ecs::World& world, std::string_view component_name,
-                    EntitySummary& summary)
+const ecs::ComponentRegistry& registry_of(const ecs::World& world)
 {
-    if (world.has<T>(summary.entity))
+    if (const auto* registry = world.try_resource<ecs::ComponentRegistry>())
     {
-        summary.components.push_back(component_name);
+        return *registry;
     }
+    // Worlds made without an application, as in tests, have no registry; the engine
+    // components are known anyway.
+    static const ecs::ComponentRegistry engine_components{};
+    return engine_components;
 }
 
 } // namespace
@@ -63,14 +65,14 @@ std::optional<EntitySummary> inspect(const ecs::World& world, ecs::Entity entity
     {
         summary.name = name->value;
     }
-    add_if_present<ecs::Name>(world, "Name", summary);
-    add_if_present<ecs::Transform>(world, "Transform", summary);
-    add_if_present<ecs::Velocity>(world, "Velocity", summary);
-    add_if_present<ecs::RigidBody>(world, "RigidBody", summary);
-    add_if_present<ecs::Collider>(world, "Collider", summary);
-    add_if_present<ecs::Sprite>(world, "Sprite", summary);
-    add_if_present<ecs::Camera>(world, "Camera", summary);
-    add_if_present<ecs::Emitter>(world, "Emitter", summary);
+    for (const ecs::ComponentInfo& component : registry_of(world).components())
+    {
+        if (component.has(world, entity))
+        {
+            summary.components.push_back(
+                {.name = component.name, .fields = component.fields(world, entity)});
+        }
+    }
     return summary;
 }
 

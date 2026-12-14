@@ -51,9 +51,13 @@ CommandResult run_inspect(ecs::World& world, std::span<const std::string_view> a
     world.resource<DebugOverlay>().select(found.front());
 
     std::string text{arguments.front()};
-    for (const std::string_view component : inspect(world, found.front())->components)
+    for (const ComponentSummary& component : inspect(world, found.front())->components)
     {
-        text += std::format("\n  {}", component);
+        text += std::format("\n  {}", component.name);
+        for (const ecs::ComponentField& field : component.fields)
+        {
+            text += std::format("\n    {}: {}", field.name, field.value);
+        }
     }
     return text;
 }
@@ -104,7 +108,8 @@ void DebugPlugin::build(core::Application& app) const
     console.add_command("help", "lists the commands", run_help);
     console.add_command("quit", "asks the application to exit", run_quit);
     console.add_command("entities", "lists the entities with a name", run_entities);
-    console.add_command("inspect", "inspect <name>: selects an entity and lists its components",
+    console.add_command("inspect",
+                        "inspect <name>: selects an entity and lists its components and fields",
                         run_inspect);
     console.add_command("log_level", "log_level <level>: sets the lowest level of written logs",
                         run_log_level);
