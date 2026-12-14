@@ -1,6 +1,7 @@
 // Development tools: the in-game overlay, the console and the entity inspector.
 export module ember.debug;
 
+export import :collider_outlines;
 export import :console;
 export import :debug_overlay;
 export import :inspector;
@@ -23,6 +24,8 @@ struct DebugSettings
     bool is_terminal_enabled = true;
     /// Number of log messages kept by the overlay.
     std::size_t max_log_lines = 200;
+    /// Whether the outlines of all colliders are drawn while the overlay is shown.
+    bool are_colliders_outlined = true;
 };
 
 /// Adds the debug overlay, the console and the inspector.
@@ -39,7 +42,8 @@ struct DebugSettings
 /// Its systems:
 /// - `Stage::PreUpdate`: show or hide the overlay with `DebugSettings::toggle_key` and run
 ///   the queued console commands;
-/// - `Stage::Render`: draw the overlay while it is visible.
+/// - `Stage::Render`: while the overlay is visible, draw the outlines of the colliders if
+///   `DebugSettings::are_colliders_outlined` is set, then the overlay.
 ///
 /// The plugin must be added after the platform plugin, and after all plugins that draw in
 /// `Stage::Render`, so that the overlay is drawn on top.

@@ -136,12 +136,16 @@ void DebugPlugin::build(core::Application& app) const
                    });
     app.add_system(
         core::Stage::Render, "debug.draw_overlay",
-        [](ecs::World& systems_world)
+        [are_colliders_outlined = settings.are_colliders_outlined](ecs::World& systems_world)
         {
             auto& debug_overlay = systems_world.resource<DebugOverlay>();
             if (!debug_overlay.is_visible())
             {
                 return;
+            }
+            if (are_colliders_outlined)
+            {
+                draw_collider_outlines(systems_world, systems_world.resource<platform::Graphics>());
             }
             const std::vector<EntitySummary> entities = summarize_named_entities(systems_world);
             const core::Seconds frame_time = systems_world.resource<core::Time>().delta;

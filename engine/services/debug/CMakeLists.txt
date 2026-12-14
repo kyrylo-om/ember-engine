@@ -5,10 +5,12 @@ target_sources(ember_debug
     PUBLIC
         FILE_SET CXX_MODULES FILES
             debug.cppm
+            collider_outlines.cppm
             console.cppm
             debug_overlay.cppm
             inspector.cppm
     PRIVATE
+        src/collider_outlines.cpp
         src/console.cpp
         src/debug_overlay.cpp
         src/debug_plugin.cpp
@@ -29,6 +31,7 @@ target_link_libraries(ember_debug
 ember_enable_warnings(ember_debug)
 
 ember_add_tests(debug
+    tests/collider_outlines_test.cpp
     tests/console_test.cpp
     tests/debug_plugin_test.cpp
     tests/debug_overlay_test.cpp
