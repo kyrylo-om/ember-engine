@@ -209,6 +209,20 @@ struct Expiring
     Seconds lifetime{};
 };
 
+/// Registers the components of the game, so that tools such as the debug inspector show them.
+void register_components(ember::ecs::ComponentRegistry& registry)
+{
+    registry.register_component<Player>();
+    registry.register_component<Afterimage>();
+    registry.register_component<GirlPicture>();
+    registry.register_component<GroundShadow>();
+    registry.register_component<Pulse>();
+    registry.register_component<Drift>();
+    registry.register_component<Spirit>();
+    registry.register_component<FloatingScore>();
+    registry.register_component<Expiring>();
+}
+
 /// Published when the player touches a spirit.
 struct SpiritCaught
 {
@@ -1486,6 +1500,7 @@ int main()
     const std::vector<std::byte> music = yozakura::music_wav();
 
     Application app;
+    register_components(app.world().resource<ember::ecs::ComponentRegistry>());
     app.add_plugin(platform::PlatformPlugin{.settings = {.window = {.title = "Yozakura",
                                                                     .width = window_width,
                                                                     .height = window_height,
