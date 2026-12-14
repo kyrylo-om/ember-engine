@@ -16,6 +16,7 @@ Application::Application(ApplicationConfig config)
 
     m_world.insert_resource(Time{.fixed_delta = config.fixed_step});
     m_world.insert_resource(EventBus{});
+    m_world.insert_resource(ecs::ComponentRegistry{});
 }
 
 Application::~Application() = default;

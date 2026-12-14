@@ -51,7 +51,7 @@ struct Message
 
 } // namespace
 
-TEST_CASE("a new application is running and has the time and event bus resources")
+TEST_CASE("a new application is running and has the time, event bus and registry resources")
 {
     const Application app{test_config()};
 
@@ -60,6 +60,7 @@ TEST_CASE("a new application is running and has the time and event bus resources
     CHECK(app.world().resource<Time>().fixed_delta == fixed_step);
     CHECK(app.world().resource<Time>().frame == 0);
     CHECK(app.world().try_resource<EventBus>() != nullptr);
+    CHECK(app.world().try_resource<ember::ecs::ComponentRegistry>() != nullptr);
 }
 
 TEST_CASE("a frame runs the stages in order")

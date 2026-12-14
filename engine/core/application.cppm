@@ -41,7 +41,8 @@ struct ExitRequested
 /// Owns the world and the scheduler and runs the main loop.
 ///
 /// A game creates an application, adds plugins and its own systems, then calls `run()`.
-/// The world contains a `Time` and an `EventBus` resource from the start.
+/// The world contains a `Time`, an `EventBus` and an `ecs::ComponentRegistry` resource from
+/// the start.
 class Application
 {
 public:
