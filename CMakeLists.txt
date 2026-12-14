@@ -26,6 +26,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(EMBER_WARNINGS_AS_ERRORS "Treat warnings in Ember code as errors" ON)
 
+# C++26 static reflection, used by the helpers in ember.common. The std module exports
+# std::meta only when it is built with reflection, and CMake builds it with CMAKE_CXX_FLAGS
+# but without the compile options of the targets. Every module must be built with the same
+# setting, or GCC cannot merge the declarations that reach a file through several modules.
+# So the flag is set before the third-party libraries, whose modules are imported as well.
+string(APPEND CMAKE_CXX_FLAGS " -freflection")
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(compiler_warnings)
 include(catch2)
