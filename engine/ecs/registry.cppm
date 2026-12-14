@@ -2,10 +2,67 @@ export module ember.ecs:registry;
 
 import :entity;
 import :world;
+import ember.common;
 import std;
+
+namespace ember::ecs
+{
+
+// Writes a value as text: enums by the name of their enumerator, types that std::format knows
+// with it, and other aggregates field by field, as in {x: 3, y: 4}.
+template <typename V>
+void append_value(std::string& text, const V& value)
+{
+    if constexpr (std::is_enum_v<V>)
+    {
+        if (const std::optional<std::string_view> name = enum_to_string(value))
+        {
+            text += *name;
+        }
+        else
+        {
+            std::format_to(std::back_inserter(text), "{}", std::to_underlying(value));
+        }
+    }
+    else if constexpr (std::formattable<V, char>)
+    {
+        std::format_to(std::back_inserter(text), "{}", value);
+    }
+    else if constexpr (std::is_aggregate_v<V>)
+    {
+        text += '{';
+        bool is_first = true;
+        for_each_field(value,
+                       [&](std::string_view name, const auto& field)
+                       {
+                           text += is_first ? "" : ", ";
+                           is_first = false;
+                           text += name;
+                           text += ": ";
+                           append_value(text, field);
+                       });
+        text += '}';
+    }
+    else
+    {
+        text += '?';
+    }
+}
+
+} // namespace ember::ecs
 
 export namespace ember::ecs
 {
+
+/// Name and value of one field of a component.
+struct ComponentField
+{
+    /// Name of the field, for example "position".
+    std::string_view name{};
+    /// Value as text, for example "{x: 3, y: 4}". Enums are written by the name of their
+    /// enumerator.
+    std::string value{};
+};
 
 /// Description of a registered component type, for tools that handle components by name:
 /// scene loading and saving, and the debug inspector.
@@ -17,15 +74,25 @@ struct ComponentInfo
     std::string_view name{};
     /// Returns true if the entity is alive and has a component of this type.
     bool (*has)(const World& world, Entity entity) = nullptr;
+    /// Returns every field of the entity's component of this type, in declaration order;
+    /// empty if the entity has no such component.
+    std::vector<ComponentField> (*fields)(const World& world, Entity entity) = nullptr;
 };
 
 /// Stores a `ComponentInfo` for every registered component type. Stored as a world resource.
 class ComponentRegistry
 {
 public:
+    /// Creates a registry with the engine components registered: `Name`, `Transform`,
+    /// `Velocity`, `RigidBody`, `Collider`, `Sprite`, `Camera` and `Emitter`.
+    ComponentRegistry();
+
     /// Registers a component type. Registering a type again does nothing.
-    /// @tparam T Type of the component.
+    /// @tparam T Type of the component; an aggregate, as all components are.
+    /// @note Types are told apart by their name without namespaces, so two component types
+    /// must not have the same name.
     template <typename T>
+        requires std::is_aggregate_v<T>
     void register_component();
 
     /// Returns the component type with the given name.
@@ -35,6 +102,40 @@ public:
 
     /// Returns all registered component types in registration order.
     std::span<const ComponentInfo> components() const;
+
+private:
+    std::vector<ComponentInfo> m_components{};
 };
+
+template <typename T>
+    requires std::is_aggregate_v<T>
+void ComponentRegistry::register_component()
+{
+    constexpr std::string_view name = type_name<T>();
+    if (find(name) != nullptr)
+    {
+        return;
+    }
+    m_components.push_back({
+        .name = name,
+        .has = [](const World& world, Entity entity)
+        { return world.is_alive(entity) && world.has<T>(entity); },
+        .fields =
+            [](const World& world, Entity entity)
+        {
+            std::vector<ComponentField> fields{};
+            if (const T* component = world.try_get<T>(entity))
+            {
+                for_each_field(*component,
+                               [&](std::string_view field_name, const auto& value)
+                               {
+                                   ComponentField& field = fields.emplace_back(field_name);
+                                   append_value(field.value, value);
+                               });
+            }
+            return fields;
+        },
+    });
+}
 
 } // namespace ember::ecs

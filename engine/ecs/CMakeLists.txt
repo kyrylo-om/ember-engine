@@ -22,6 +22,7 @@ target_sources(ember_ecs
             components/velocity.cppm
     PRIVATE
         src/commands.cpp
+        src/registry.cpp
         src/world.cpp
 )
 
@@ -31,6 +32,7 @@ ember_enable_warnings(ember_ecs)
 
 ember_add_tests(ecs
     tests/commands_test.cpp
+    tests/registry_test.cpp
     tests/view_test.cpp
     tests/world_test.cpp
 )
