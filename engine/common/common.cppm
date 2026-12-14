@@ -3,4 +3,4 @@ export module ember.common;
 
 export import :math;
 export import :handle;
-// export import :reflect;
+export import :reflect;

@@ -7,6 +7,11 @@ target_sources(ember_common
             common.cppm
             math.cppm
             handle.cppm
+            reflect.cppm
 )
 
 ember_enable_warnings(ember_common)
+
+ember_add_tests(common
+    tests/reflect_test.cpp
+)
