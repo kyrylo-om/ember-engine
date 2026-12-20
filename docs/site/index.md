@@ -36,32 +36,55 @@ GitHub
 :::
 ::::
 
-This is a complete game, a ball that the keys move around the window. The
-[tutorial](getting-started/first-game.md) explains it line by line.
+## What Ember is
 
-```{literalinclude} ../../examples/hello/main.cpp
-:caption: examples/hello/main.cpp
-:language: cpp
-:start-at: int main()
-```
+Ember gives a game what most 2D games need: a window with input and audio, sprites and
+shapes, physics, particles, assets, scenes and debug tools. Each part is a C++ module, and a
+game links only the modules it uses. There is no editor and no scripting language: the game
+is written in C++ against a small API, and the libraries underneath, Raylib and Box2D, never
+appear in it.
 
-## What is inside
+The engine is written in C++26 throughout, with modules, `import std`, contracts, static
+reflection, `#embed`, `std::simd` and `std::execution`. [C++26 in Ember](concepts/modern-cpp.md)
+shows where each of them is used.
+
+## How a game is built
+
+::::{grid} 1 1 3 3
+:gutter: 3
+
+:::{grid-item-card} {octicon}`stack;1.1em;ember-card-icon` Components hold the data
+:link: concepts/ecs
+:link-type: doc
+A game object is an entity, an ID with plain structs attached to it as components: a
+position, a sprite, a rigid body. All of them live in one world.
+:::
+
+:::{grid-item-card} {octicon}`workflow;1.1em;ember-card-icon` Systems hold the logic
+:link: concepts/systems
+:link-type: doc
+Systems are functions that run over the components every frame, in fixed stages. Systems
+that declare what they read and write run in parallel.
+:::
+
+:::{grid-item-card} {octicon}`plug;1.1em;ember-card-icon` Plugins bring the engine
+:link: concepts/application
+:link-type: doc
+Every engine module is a plugin that adds its resources and systems to the application.
+A game adds the plugins it needs, then its own systems.
+:::
+::::
+
+## Modules
 
 ::::{grid} 1 2 2 3
 :gutter: 3
 
-:::{grid-item-card} {octicon}`stack;1.1em;ember-card-icon` Entities and components
-:link: concepts/ecs
+:::{grid-item-card} {octicon}`device-desktop;1.1em;ember-card-icon` Window, input and audio
+:link: guides/platform
 :link-type: doc
-Plain structs as components, views with structured bindings, resources for services and
-deferred commands.
-:::
-
-:::{grid-item-card} {octicon}`workflow;1.1em;ember-card-icon` Parallel systems
-:link: concepts/systems
-:link-type: doc
-Systems that declare what they read and write run in parallel on a thread pool built on
-`std::execution`.
+A window, keyboard and mouse input bound to named actions, drawing primitives, sounds and
+music.
 :::
 
 :::{grid-item-card} {octicon}`image;1.1em;ember-card-icon` Rendering
@@ -98,19 +121,20 @@ static reflection.
 A window with the entities, an inspector, statistics, the log and a console, built with
 Dear ImGui.
 :::
-
-:::{grid-item-card} {octicon}`code;1.1em;ember-card-icon` C++26 throughout
-:link: concepts/modern-cpp
-:link-type: doc
-Modules, `import std`, contracts, reflection, `#embed`, `std::simd` and `std::execution`.
-:::
-
-:::{grid-item-card} {octicon}`play;1.1em;ember-card-icon` Examples
-:link: examples/index
-:link-type: doc
-A small game on every module and demos of single features, each explained step by step.
-:::
 ::::
+
+## What a game looks like
+
+The `main()` of the smallest example, a ball that the keys move around the window. It adds
+two plugins and four systems of its own, then runs.
+[Your first game](getting-started/first-game.md) builds the whole program line by line, and
+[the examples](examples/index.md) show larger games.
+
+```{literalinclude} ../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
+:language: cpp
+:start-at: int main()
+```
 
 ## Where to go next
 
@@ -118,7 +142,7 @@ A small game on every module and demos of single features, each explained step b
   [your first game](getting-started/first-game.md).
 - **Want to understand how it works?** Start with [the architecture](concepts/architecture.md)
   and [the application](concepts/application.md).
-- **Looking for a function?** Press <kbd>Ctrl</kbd> <kbd>K</kbd> to search, or open the
+- **Looking for a function?** Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to search, or open the
   [API reference](api/index.md) of a module.
 
 ```{toctree}
