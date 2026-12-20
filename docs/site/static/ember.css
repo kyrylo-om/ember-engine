@@ -23,14 +23,19 @@ body[data-theme="light"] {
     color-scheme: light;
 }
 
-/* The page has no scrollbar of its own: the line along the top shows how far it is read, and
-   a scrollbar beside it would end that line before the edge of the window */
+/* The scrollbar of the page is thin and takes the colors of the panels, so the line along the
+   top that shows how far the page is read seems to run into it. The colors are written out,
+   because the theme variables are set on the body, below the html element that scrolls. */
 html {
-    scrollbar-width: none;
+    scrollbar-width: thin;
 }
 
-html::-webkit-scrollbar {
-    display: none;
+:root:has(> body[data-theme="dark"]) {
+    scrollbar-color: #5c3e94 #1a1328;
+}
+
+:root:has(> body[data-theme="light"]) {
+    scrollbar-color: #c9bddb #f4eff9;
 }
 
 /* ---------- Layout ----------
