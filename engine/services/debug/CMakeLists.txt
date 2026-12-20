@@ -24,6 +24,7 @@ set_source_files_properties(src/debug_overlay.cpp
 
 target_link_libraries(ember_debug
     PUBLIC
+        ember_options
         ember::platform
     PRIVATE
         ember_imgui

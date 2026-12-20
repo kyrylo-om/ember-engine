@@ -18,7 +18,7 @@ target_sources(ember_render
         src/shape_queue.cpp
 )
 
-target_link_libraries(ember_render PUBLIC ember::platform)
+target_link_libraries(ember_render PUBLIC ember_options ember::platform)
 
 ember_enable_warnings(ember_render)
 

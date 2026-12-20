@@ -19,6 +19,7 @@ target_sources(ember_physics
 # Box2D is private: the interfaces do not import it, only the implementation does.
 target_link_libraries(ember_physics
     PUBLIC
+        ember_options
         ember::core
     PRIVATE
         box2d_module

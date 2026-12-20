@@ -26,7 +26,7 @@ target_sources(ember_ecs
         src/world.cpp
 )
 
-target_link_libraries(ember_ecs PUBLIC ember::common)
+target_link_libraries(ember_ecs PUBLIC ember_options ember::common)
 
 ember_enable_warnings(ember_ecs)
 

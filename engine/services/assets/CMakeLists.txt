@@ -16,7 +16,7 @@ target_sources(ember_assets
 )
 
 # Public: the interface of the asset manager uses the platform services.
-target_link_libraries(ember_assets PUBLIC ember::platform)
+target_link_libraries(ember_assets PUBLIC ember_options ember::platform)
 
 ember_enable_warnings(ember_assets)
 

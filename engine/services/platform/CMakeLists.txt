@@ -29,6 +29,7 @@ target_sources(ember_platform
 # Raylib is private: the interfaces do not import it, only the implementation does.
 target_link_libraries(ember_platform
     PUBLIC
+        ember_options
         ember::core
     PRIVATE
         raylib_cpp_modules

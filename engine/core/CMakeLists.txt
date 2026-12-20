@@ -22,6 +22,7 @@ target_sources(ember_core
 
 target_link_libraries(ember_core
     PUBLIC
+        ember_options
         ember::ecs
     PRIVATE
         ember_stdexec

@@ -15,6 +15,7 @@ target_sources(ember_particles
 
 target_link_libraries(ember_particles
     PUBLIC
+        ember_options
         ember::core
     PRIVATE
         ember::platform

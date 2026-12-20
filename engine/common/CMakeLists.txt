@@ -13,6 +13,8 @@ target_sources(ember_common
         src/json.cpp
 )
 
+target_link_libraries(ember_common PUBLIC ember_options)
+
 ember_enable_warnings(ember_common)
 
 ember_add_tests(common
