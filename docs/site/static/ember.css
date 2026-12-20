@@ -50,6 +50,13 @@ body[data-theme="light"] {
     width: 15em;
 }
 
+/* Where the sidebar and a full column do not fit, the column narrows instead of running past
+   the edge of the window */
+.main,
+.content {
+    min-width: 0;
+}
+
 .page:has(.toc-drawer.no-toc) .content {
     width: 74em;
 }
@@ -63,15 +70,6 @@ body[data-theme="light"] {
         width: 59em;
     }
 
-    /* Below this width the sidebar and a full column do not fit, so the column narrows */
-    .main {
-        min-width: 0;
-    }
-
-    .content {
-        flex: 0 1 auto;
-        min-width: 0;
-    }
 }
 
 @media (max-width: 67em) {
@@ -90,7 +88,11 @@ body[data-theme="light"] {
 
 article[role="main"] {
     padding-top: 1rem;
-    padding-bottom: 3rem;
+    padding-bottom: 0;
+}
+
+article section:last-child > :last-child {
+    margin-bottom: 0;
 }
 
 /* ---------- Text ---------- */
@@ -785,6 +787,126 @@ viewBox="0 0 16 16"><path d="M5.75 2.5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 
     font-size: inherit;
 }
 
+/* ---------- Footer ----------
+
+   Previous and next page are cards side by side, close under the text. */
+
+footer {
+    margin-top: 2.5rem;
+}
+
+.related-pages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.related-pages a.prev-page,
+.related-pages a.next-page {
+    float: none;
+    max-width: none;
+    gap: 0.9rem;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid var(--ember-border);
+    border-radius: var(--ember-radius);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+/* "Next" comes first in the page, so both are placed in the row explicitly */
+.related-pages a.prev-page {
+    grid-row: 1;
+    grid-column: 1;
+}
+
+.related-pages a.next-page {
+    grid-row: 1;
+    grid-column: 2;
+    justify-content: flex-end;
+}
+
+.related-pages a:hover {
+    border-color: var(--ember-accent);
+    box-shadow: 0 0 0 3px var(--ember-glow);
+    transform: translateY(-2px);
+}
+
+.related-pages .page-info .context {
+    padding-bottom: 0.2rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+}
+
+.related-pages .page-info .title {
+    color: var(--color-foreground-primary);
+    font-size: 1rem;
+    font-weight: 600;
+    transition: color 0.15s ease;
+}
+
+.related-pages a:hover .page-info .title {
+    color: var(--ember-accent);
+    text-decoration: none;
+}
+
+.related-pages a svg.furo-related-icon {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    color: var(--color-foreground-muted);
+    transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.related-pages a:hover svg.furo-related-icon {
+    color: var(--ember-accent);
+}
+
+.related-pages a.next-page:hover svg.furo-related-icon {
+    transform: translateX(3px);
+}
+
+.related-pages a.prev-page:hover svg.furo-related-icon {
+    transform: rotate(180deg) translateX(3px);
+}
+
+.bottom-of-page {
+    margin-top: 1.75rem;
+}
+
+@media (max-width: 46em) {
+    .related-pages {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .related-pages a.next-page {
+        grid-row: auto;
+        grid-column: 1;
+    }
+}
+
+/* ---------- Reading progress ---------- */
+
+.ember-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    height: 3px;
+    background: linear-gradient(90deg, #f25912, #ff9a5c);
+    box-shadow: 0 0 8px var(--ember-glow);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    pointer-events: none;
+}
+
+@media print {
+    .ember-progress {
+        display: none;
+    }
+}
+
 /* ---------- Search window ---------- */
 
 html.ember-search-open {
@@ -1249,26 +1371,35 @@ article dl.cpp dl.cpp:last-child {
     border-bottom: 0;
 }
 
+/* A member signature is a band of code with an orange edge, so it stands apart from the
+   descriptions around it. Long signatures wrap with their continuation indented. */
 article dl.cpp dl.cpp > dt.sig {
-    margin: 0 -0.5rem;
-    padding: 0.2rem 0.5rem 0.2rem 2.5rem;
-    text-indent: -2rem;
+    margin: 0;
+    padding: 0.45rem 0.8rem 0.45rem 2.3rem;
+    text-indent: -1.5rem;
     font-size: 0.86em;
-    background: transparent;
+    line-height: 1.55;
+    color: var(--color-foreground-secondary);
+    background: var(--color-code-background);
+    border: 1px solid var(--ember-border);
+    border-left: 3px solid color-mix(in srgb, var(--ember-accent) 55%, transparent);
     border-radius: 6px;
+    transition: border-color 0.15s ease;
 }
 
 article dl.cpp dl.cpp > dt.sig:hover {
-    background: transparent;
+    background: var(--color-code-background);
+    border-left-color: var(--ember-accent);
 }
 
 article dl.cpp dl.cpp > dt.sig:target {
-    background: color-mix(in srgb, var(--ember-accent) 12%, transparent) !important;
-    box-shadow: inset 3px 0 0 var(--ember-accent);
+    background: color-mix(in srgb, var(--ember-accent) 12%, var(--color-code-background))
+        !important;
+    border-color: var(--ember-accent);
 }
 
 article dl.cpp dl.cpp > dd {
-    margin: 0.3rem 0 0 1.5rem !important;
+    margin: 0.6rem 0 0 1rem !important;
     font-size: 0.95em;
     color: var(--color-foreground-secondary);
 }

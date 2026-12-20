@@ -481,4 +481,31 @@
             header.prepend(button);
         }
     });
+
+    // ---------- Reading progress ----------
+
+    // A line along the top of the window grows as the page is scrolled to its end
+    document.addEventListener("DOMContentLoaded", () => {
+        const bar = document.createElement("div");
+        bar.className = "ember-progress";
+        bar.setAttribute("aria-hidden", "true");
+        document.body.prepend(bar);
+
+        let pending = false;
+        const update = () => {
+            pending = false;
+            const range = document.documentElement.scrollHeight - window.innerHeight;
+            const read = range > 0 ? Math.min(window.scrollY / range, 1) : 0;
+            bar.style.transform = `scaleX(${read})`;
+        };
+        const schedule = () => {
+            if (!pending) {
+                pending = true;
+                requestAnimationFrame(update);
+            }
+        };
+        window.addEventListener("scroll", schedule, {passive: true});
+        window.addEventListener("resize", schedule);
+        update();
+    });
 })();
