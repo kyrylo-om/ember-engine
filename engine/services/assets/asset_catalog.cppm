@@ -31,6 +31,11 @@ public:
     /// @return The contents, or nothing if no file is registered under this name.
     [[nodiscard]] std::optional<std::span<const std::byte>> find(std::string_view name) const;
 
+    /// Returns the contents of a text file, such as a scene.
+    /// @param name Name under which the file is registered.
+    /// @return The contents as text, or nothing if no file is registered under this name.
+    [[nodiscard]] std::optional<std::string_view> find_text(std::string_view name) const;
+
     /// Returns true if a file is registered under the name.
     bool contains(std::string_view name) const;
 

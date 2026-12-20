@@ -1,9 +1,10 @@
 // Files embedded into the executable: the catalog that names them, the manager that loads them
-// as textures, sounds, music and fonts, and the plugin that adds both to the world.
+// as textures, sounds, music and fonts, the plugin that adds both to the world, and scenes.
 export module ember.assets;
 
 export import :asset_catalog;
 export import :asset_manager;
+export import :scene;
 
 import ember.core;
 

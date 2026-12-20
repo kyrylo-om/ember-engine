@@ -22,6 +22,17 @@ std::optional<std::span<const std::byte>> AssetCatalog::find(std::string_view na
     return found->second;
 }
 
+std::optional<std::string_view> AssetCatalog::find_text(std::string_view name) const
+{
+    const std::optional<std::span<const std::byte>> data = find(name);
+    if (!data)
+    {
+        return std::nullopt;
+    }
+    // Text is stored as bytes; char may alias any object, so reading them as chars is allowed
+    return std::string_view{reinterpret_cast<const char*>(data->data()), data->size()};
+}
+
 bool AssetCatalog::contains(std::string_view name) const
 {
     return m_files.contains(name);

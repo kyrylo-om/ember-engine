@@ -80,6 +80,21 @@ public:
     /// Returns the number of loaded resources; a font counts once for every size.
     std::size_t loaded_count() const;
 
+    /// Returns the name a texture was loaded from.
+    /// @param texture Handle returned by `load_texture`.
+    /// @return The name, or nothing if the handle is stale or not from this manager.
+    [[nodiscard]] std::optional<std::string_view> name_of(Handle<Texture> texture) const;
+
+    /// Returns the name a sound was loaded from.
+    /// @param sound Handle returned by `load_sound`.
+    /// @return The name, or nothing if the handle is stale or not from this manager.
+    [[nodiscard]] std::optional<std::string_view> name_of(Handle<Sound> sound) const;
+
+    /// Returns the name music was loaded from.
+    /// @param music Handle returned by `load_music`.
+    /// @return The name, or nothing if the handle is stale or not from this manager.
+    [[nodiscard]] std::optional<std::string_view> name_of(Handle<Music> music) const;
+
 private:
     const AssetCatalog* m_catalog = nullptr;
     platform::Graphics* m_graphics = nullptr;

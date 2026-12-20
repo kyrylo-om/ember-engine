@@ -18,6 +18,21 @@ std::string_view extension_of(std::string_view name)
     return dot == std::string_view::npos ? std::string_view{} : name.substr(dot);
 }
 
+// Finds the name under which a handle is cached. A linear search is enough, as this is only
+// needed when a scene is saved.
+template <typename T>
+std::optional<std::string_view>
+find_name(const std::map<std::string, Handle<T>, std::less<>>& cache, Handle<T> handle)
+{
+    const auto found =
+        std::ranges::find(cache, handle, &std::pair<const std::string, Handle<T>>::second);
+    if (found == cache.end())
+    {
+        return std::nullopt;
+    }
+    return std::string_view{found->first};
+}
+
 AssetError to_asset_error(platform::PlatformError error)
 {
     switch (error)
@@ -183,6 +198,21 @@ void AssetManager::clear()
 std::size_t AssetManager::loaded_count() const
 {
     return m_textures.size() + m_sounds.size() + m_music.size() + m_fonts.size();
+}
+
+std::optional<std::string_view> AssetManager::name_of(Handle<Texture> texture) const
+{
+    return find_name(m_textures, texture);
+}
+
+std::optional<std::string_view> AssetManager::name_of(Handle<Sound> sound) const
+{
+    return find_name(m_sounds, sound);
+}
+
+std::optional<std::string_view> AssetManager::name_of(Handle<Music> music) const
+{
+    return find_name(m_music, music);
 }
 
 } // namespace ember::assets
