@@ -7,7 +7,7 @@
 \usepackage{xcolor}
 \usepackage{listings}
 \usepackage{tikz}
-\usetikzlibrary{positioning}
+\usetikzlibrary{positioning, arrows.meta}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
 \usepackage[hidelinks]{hyperref}
@@ -30,8 +30,18 @@
 }
 
 \newcommand{\code}[1]{\texttt{#1}}
-% Listings are kept in one piece, so a short listing is never split between columns.
-\lstnewenvironment{codeblock}{\endgraf\noindent\minipage{\linewidth}}{\endminipage\endgraf}
+% Shared look of the diagrams: boxes for parts of the engine, small labels, thin arrows
+\tikzset{
+    part/.style={draw, rounded corners=2pt, align=center, font=\scriptsize,
+                 inner sep=2pt, minimum height=0.5cm, fill=orange!12},
+    note/.style={font=\tiny, align=center, text=black!65, inner sep=1pt},
+    flow/.style={-{Stealth[length=4pt]}, semithick},
+}
+% Listings are kept in one piece, so a short listing is never split between columns. The
+% optional argument takes listing options, for example language={} for JSON.
+\lstnewenvironment{codeblock}[1][]
+    {\lstset{#1}\endgraf\noindent\minipage{\linewidth}}
+    {\endminipage\endgraf}
 
 \begin{document}
 
@@ -67,18 +77,17 @@ hadiichuk.pn@ucu.edu.ua}
 
 \begin{abstract}
 Ember is a minimalistic 2D game framework written in C++26. It is built from C++ modules
-and follows the entity component system (ECS) pattern: game objects are entities, their data are components, and their behaviour is
-written as systems that run in fixed stages of every frame. This report describes the
-current state of the project. The ECS, the main loop with a fixed time step, the event
-bus, logging, the platform layer over Raylib, physics over Box2D, embedded assets and a
-particle system simulated with \code{std::simd} are implemented and covered by 187 unit
-tests. Systems can run in parallel on C++26 \code{std::execution}. A sample game, Yozakura, runs on these modules. Benchmarks show that the engine
-itself adds about 0.1~\textmu s per frame and that one million particles are simulated in
-about 1~ms. Rendering and debug tools are not implemented yet.
+and follows the entity component system (ECS) pattern: game objects are entities, their
+data are components, and their behaviour is written as systems that run in fixed stages of
+every frame. This report describes version~1.0 of the engine: the ECS, a main loop with
+parallel systems on \code{std::execution}, assets built in with \code{\#embed}, scenes
+saved as JSON with C++26 static reflection, rendering, animation, physics, particles on
+\code{std::simd} and debug tools. All ten modules are covered by 333 unit tests, and the
+engine itself adds about 0.1~\textmu s per frame.
 \end{abstract}
 
 \begin{IEEEkeywords}
-C++26, game engine, entity component system, C++ modules, SIMD, physics, benchmarks
+C++26, game engine, entity component system, C++ modules, static reflection, benchmarks
 \end{IEEEkeywords}
 
 \section{Introduction}
@@ -86,12 +95,12 @@ C++26, game engine, entity component system, C++ modules, SIMD, physics, benchma
 Ember is a 2D game framework for games written in C++. A game built with Ember consists of
 entities with components and of systems that process these components every frame. The
 engine provides the main loop, the scheduling of systems, communication between systems
-through events, and access to the window, drawing, audio and input. The speed of these
-parts is measured with benchmarks.
+through events, access to the window, drawing, audio and input, and the common parts of a
+2D game: assets, scenes, rendering, animation, physics, particles and debug tools.
 
-This report describes the current state of Ember. Section~II lists the tools,
-Section~III the architecture, and Section~IV the modules that are implemented. Section~V shows the sample game, Section~VI the tests and Section~VII the
-benchmarks. Section~VIII lists problems we met, and Section~IX the work that remains.
+Section~II lists the tools, Section~III the architecture, and Section~IV the modules.
+Section~V covers tests, examples and documentation, and Section~VI the benchmarks.
+Section~VII lists problems we met, and Section~VIII possible future work.
 
 \section{Tools}
 
@@ -100,77 +109,84 @@ module is a C++ module, and the code uses \code{import std;} instead of standard
 CMake presets define a Debug and a Release build; one command,
 \code{cmake --workflow --preset debug}, configures, builds and tests the project.
 
-Other C++26 and C++23 features used in the code:
-\begin{itemize}
-    \item \code{std::simd}~\cite{simd} for the particle simulation;
-    \item \code{\#embed} for building asset files into the executable;
-    \item \code{std::execution} for the thread pool, through its reference implementation
-          stdexec~\cite{stdexec}, as GCC~16 does not ship it yet;
-    \item contracts~\cite{contracts}, which check preconditions of the engine API in Debug
-          builds and are switched off in Release builds;
-    \item \code{std::expected} for errors, for example when an image cannot be decoded;
-    \item concepts, for example for plugins (Section~IV-B).
-\end{itemize}
+Table~\ref{tab:features} lists the other new features the engine uses. GCC~16 does not
+ship \code{std::execution} yet, so Ember uses its reference implementation
+stdexec~\cite{stdexec}. Contracts are checked in Debug builds and switched off in Release
+builds.
+
+\begin{table}[!t]
+\caption{C++26 and C++23 Features in Ember}
+\label{tab:features}
+\centering
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Feature} & \textbf{Used for} \\
+\midrule
+Static reflection~\cite{reflection} & JSON, scenes, the inspector (Section~IV-C) \\
+Contracts~\cite{contracts} & preconditions of the engine API \\
+\code{\#embed} & asset files built into the executable \\
+\code{std::execution} & the thread pool for parallel systems \\
+\code{std::simd}~\cite{simd} & the particle simulation \\
+\code{std::expected} & errors, for example of asset loading \\
+Concepts & plugins (Section~IV-B) \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 Windows, drawing, audio and input are provided by Raylib~6.0~\cite{raylib} through its
-C++ wrapper raylib-cpp~\cite{raylibcpp}, and physics by Box2D~3.2~\cite{box2d}. CMake
-downloads them and stdexec on the first configure. Unit tests and benchmarks use Catch2~\cite{catch2}.
-All warnings are enabled and treated as errors, and code is formatted with clang-format.
+C++ wrapper raylib-cpp~\cite{raylibcpp}, physics by Box2D~3.2~\cite{box2d}, and the debug
+window by Dear ImGui~\cite{imgui}. CMake downloads them and stdexec on the first configure.
+Unit tests and benchmarks use Catch2~\cite{catch2}. All warnings are enabled and treated as
+errors, and code is formatted with clang-format.
 
 \section{Architecture}
 
 The engine is split into layers (Fig.~\ref{fig:layers}). A module may use only the
-modules below it, so lower layers know nothing about higher ones:
-\begin{itemize}
-    \item \code{common}: math types (\code{Vec2}, \code{Rect}, \code{Color}) and typed
-          handles;
-    \item \code{ecs}: entities, components, views, resources and deferred commands;
-    \item \code{core}: the application, the main loop, the scheduler, the event bus and
-          logging;
-    \item \emph{services}, modules that own resources and are called by other code:
-          \code{platform}, \code{assets} and \code{debug};
-    \item \emph{systems}, modules that run every frame over components: \code{physics},
-          \code{particles} and \code{render}.
-\end{itemize}
+modules below it, so lower layers know nothing about higher ones. \emph{Services} own
+resources and are called by other code; \emph{systems} run every frame over components.
 Services and systems do not depend on each other, except on \code{platform} for drawing
-and audio. Only \code{platform} uses Raylib and only \code{physics} uses Box2D, and their
-types never appear in exported declarations. Thus the rest of the engine does not depend
-on these libraries.
+and audio. Only \code{platform} uses Raylib, with one exception: \code{debug} draws its
+window with Dear ImGui on top of Raylib. Only \code{physics} uses Box2D. These libraries
+are used only in the sources of the modules, and their types never appear in exported
+declarations, so the rest of the engine and the games do not depend on them.
 
-\begin{figure}[htbp]
+\begin{figure}[!t]
 \centering
 \begin{tikzpicture}[
     box/.style={draw, rounded corners=2pt, minimum height=0.6cm, align=center,
-                font=\footnotesize, inner sep=2pt},
-    done/.style={box, fill=green!15},
-    iface/.style={box, fill=yellow!20, dashed},
-    node distance=0.25cm and 0.15cm]
-    \node[done, minimum width=8.2cm] (game) {sample game: \code{yozakura}};
-    \node[done, minimum width=1.25cm, below=0.35cm of game.south west, anchor=north west]
-        (platform) {platform};
-    \node[done, minimum width=1.25cm, right=of platform] (assets) {assets};
-    \node[iface, minimum width=1.25cm, right=of assets] (debug) {debug};
-    \node[done, minimum width=1.25cm, right=of debug] (physics) {physics};
-    \node[done, minimum width=1.25cm, right=of physics] (particles) {particles};
-    \node[iface, minimum width=1.25cm, right=of particles] (render) {render};
-    \node[done, minimum width=8.2cm, below=0.35cm of platform.south west, anchor=north west]
-        (core) {core};
-    \node[done, minimum width=8.2cm, below=of core] (ecs) {ecs};
-    \node[done, minimum width=8.2cm, below=of ecs] (common) {common};
-    \node[font=\scriptsize, above=0.02cm of assets.north east] {services};
-    \node[font=\scriptsize, above=0.02cm of particles.north] {systems};
-    \node[done, minimum width=0.4cm, minimum height=0.3cm, below=0.3cm of common.south west,
-          anchor=north west] (k1) {};
-    \node[font=\scriptsize, right=0.05cm of k1] (l1) {implemented};
-    \node[iface, minimum width=0.4cm, minimum height=0.3cm, right=0.3cm of l1] (k2) {};
-    \node[font=\scriptsize, right=0.05cm of k2] (l2) {interface only};
+                font=\scriptsize, inner xsep=0pt, text height=1.5ex, text depth=0.3ex,
+                fill=orange!12},
+    wide/.style={box, minimum width=8.2cm, font=\footnotesize},
+    % Seven boxes and six gaps of 0.1 cm are as wide as one wide box
+    unit/.style={box, minimum width=1.0857cm - \pgflinewidth},
+    label/.style={font=\scriptsize, text height=1.5ex, text depth=0.3ex, inner sep=1pt},
+    node distance=0.25cm and 0.1cm]
+    \node[wide, fill=gray!10] (game) {games\quad{\scriptsize\color{black!65}examples:
+        hello, render\_demo, yozakura}};
+    \node[unit, below=0.4cm of game.south west, anchor=north west] (platform) {platform};
+    \node[unit, right=of platform] (assets) {assets};
+    \node[unit, right=of assets] (debug) {debug};
+    \node[unit, right=of debug, fill=violet!12] (animation) {animation};
+    \node[unit, right=of animation, fill=violet!12] (physics) {physics};
+    \node[unit, right=of physics, fill=violet!12] (particles) {particles};
+    \node[unit, right=of particles, fill=violet!12] (render) {render};
+    \node[wide, below=0.35cm of platform.south west, anchor=north west] (core)
+        {core\quad{\scriptsize\color{black!65}application, main loop, scheduler, thread pool,
+        events, logging}};
+    \node[wide, below=of core] (ecs)
+        {ecs\quad{\scriptsize\color{black!65}entities, components, views, resources,
+        commands, registry}};
+    \node[wide, below=of ecs] (common)
+        {common\quad{\scriptsize\color{black!65}math types, handles, reflection, JSON}};
+    \node[label, above=0pt of assets.north] {services};
+    \node[label, above=0pt of physics.north east, xshift=0.05cm] {systems};
 \end{tikzpicture}
-\caption{Layers of Ember and the state of each module. A module uses only the layers
-below it.}
+\caption{Layers of Ember. A module uses only the layers below it.}
 \label{fig:layers}
 \end{figure}
 
-\section{Implemented Modules}
+\section{Modules}
 
 \subsection{Entity Component System}
 
@@ -178,11 +194,38 @@ An entity is a pair of an index and a generation. When an entity is destroyed, i
 can be given to a new entity, but with a higher generation. An old copy of the entity then
 no longer matches, so it cannot read the components of the new entity by mistake.
 
-Components of one type are kept in a \emph{sparse set}~\cite{entt}: a dense array of
-components without holes and a sparse array that maps an entity index to a position in
-the dense array. Adding, finding and removing a component take constant time, and
-iteration goes over a packed array. When a component is removed, the last component is
-moved into its place, so the array stays packed.
+Components of one type are kept in a \emph{sparse set}~\cite{entt} (Fig.~\ref{fig:sparse}).
+Adding, finding and removing a component take constant time, and iteration goes over a
+packed array. When a component is removed, the last component is moved into its place, so
+the array stays packed.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+    cell/.style={draw, minimum width=0.5cm, minimum height=0.42cm, font=\scriptsize,
+                 inner sep=0pt},
+    packed/.style={cell, fill=orange!12}]
+    \foreach \slot [count=\i from 0] in {--, 2, --, 0, 1, --}
+    {
+        \node[cell] (s\i) at (\i*0.5, 0) {\slot};
+        \node[note, above=0pt of s\i] {\i};
+    }
+    \node[note, anchor=east] at (-0.3, 0) {sparse};
+    \foreach \entity [count=\i from 0] in {3, 4, 1}
+    {
+        \node[packed] (e\i) at (0.75 + \i*0.5, -1.0) {\entity};
+        \node[packed, below=0pt of e\i] (c\i) {$c_{\entity}$};
+    }
+    \node[note, anchor=east] at (0.45, -1.0) {entities};
+    \node[note, anchor=east] at (0.45, -1.42) {components};
+    \draw[flow] (s3.south) -- (e0.north);
+    \draw[flow] (s4.south) -- (e1.north);
+    \draw[flow] (s1.south) -- (e2.north);
+\end{tikzpicture}
+\caption{A sparse set. The sparse array maps the index of an entity to a position in the
+packed arrays of entities and their components $c$.}
+\label{fig:sparse}
+\end{figure}
 
 A \emph{view} iterates over all entities that have a given set of components and is used
 with structured bindings:
@@ -192,54 +235,98 @@ for (auto [entity, player, transform] :
 \end{codeblock}
 A system that iterates a view must not create or destroy entities. It records these
 changes as \emph{commands}, and the world applies them later. \emph{Resources} are single
-objects of a type stored in the world, such as the window or the game settings. The ECS
-also defines the components shared by all modules: \code{Transform}, \code{Velocity},
-\code{Collider}, \code{RigidBody}, \code{Sprite}, \code{Camera}, \code{Emitter} and
-\code{Name}.
+objects of a type stored in the world, such as the window or the game settings.
+
+The ECS also defines the components shared by all modules: \code{Transform},
+\code{Velocity}, \code{Collider}, \code{RigidBody}, \code{Sprite}, \code{SpriteAnimation},
+\code{Tweens}, \code{Camera}, \code{Emitter} and \code{Name}. The \emph{component registry}
+describes every component type by its name, with functions that list its fields and
+convert it to and from JSON. Scenes and the inspector work through it, so a game makes its
+own component type known to both with one call, \code{register\_component<Coin>()}.
 
 \subsection{Core: Application, Stages and Main Loop}
 
 A game creates an \code{Application}, adds plugins and its own systems, and calls
 \code{run()}. A plugin is any type with a \code{build} function, similar to the plugins
-of Bevy~\cite{bevy}. Usually one module provides one plugin, and its fields are the
-settings of the module.
-
-\begin{codeblock}
-template <typename P>
-concept Plugin = requires(const P& plugin,
-                          Application& app) {
-    plugin.build(app);
-};
-\end{codeblock}
+of Bevy~\cite{bevy}, checked by a concept; its fields are the settings of a module.
 
 A system is a function that receives the world. Every system is added to one of nine
-stages, which run in this order every frame:
-\code{Startup} (first frame only), \code{PreUpdate}, \code{FixedUpdate},
-\code{Update}, \code{PostUpdate}, \code{PreRender}, \code{Render}, \code{PostRender}, and
-\code{Shutdown} (after the last frame). Inside a stage the systems run in the order they
-were added. After every stage the scheduler applies the recorded commands. If a system
+stages (Fig.~\ref{fig:frame}). Inside a stage the systems run in the order they were
+added, and after every stage the scheduler applies the recorded commands. If a system
 throws an exception, the scheduler logs the name of the system and passes the exception on.
 
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[stage/.style={part, minimum width=1.5cm, inner xsep=1pt}]
+    \foreach \name/\x in {Startup/0, PreUpdate/1, FixedUpdate/2, Update/3, PostUpdate/4}
+        \node[stage] (\name) at (\x*1.68, 0) {\name};
+    \foreach \name/\x in {Shutdown/1, PostRender/2, Render/3, PreRender/4}
+        \node[stage] (\name) at (\x*1.68, -1.25) {\name};
+    \node[stage, fill=gray!10] at (Startup) {Startup};
+    \node[stage, fill=gray!10] at (Shutdown) {Shutdown};
+    \draw[flow] (Startup) -- (PreUpdate);
+    \draw[flow] (PreUpdate) -- (FixedUpdate);
+    \draw[flow] (FixedUpdate) -- (Update);
+    \draw[flow] (Update) -- (PostUpdate);
+    \draw[flow] (PostUpdate) -- (PreRender);
+    \draw[flow] (PreRender) -- (Render);
+    \draw[flow] (Render) -- (PostRender);
+    \draw[flow] (PostRender) -- (Shutdown);
+    \draw[flow] (PostRender.north west) -- node[note, right, pos=0.55] {next frame}
+        (PreUpdate.south east);
+    \draw[flow] ([xshift=0.25cm]FixedUpdate.north) .. controls +(0.25,0.45) and
+        +(-0.25,0.45) .. node[note, above] {physics, 0--5 times}
+        ([xshift=-0.25cm]FixedUpdate.north);
+    \node[note, above=1pt of PreUpdate] {input, music};
+    \node[note, above=1pt of Update] {game, particles};
+    \node[note, above=1pt of PostUpdate] {animation};
+    \node[note, below=1pt of PreRender] {begin frame};
+    \node[note, below=1pt of Render] {render, particles,\\debug};
+    \node[note, below=1pt of PostRender] {end frame};
+\end{tikzpicture}
+\caption{The stages of a frame and the modules that run in them. \code{Shutdown} runs
+after the last frame.}
+\label{fig:frame}
+\end{figure}
+
 A system may declare the types it reads and writes. Neighbouring systems that do not
-write what the others use then form a batch that runs on a thread pool; the others run
+write what the others use then form a batch that runs on the thread pool; the others run
 alone, in order. This is off by default, because waking the threads costs about 0.2~ms.
 
 \code{FixedUpdate} runs with a fixed time step, by default 1/60~s, which makes movement
 the same on fast and slow computers~\cite{fiedler}. The time of each frame is added to an
 accumulator, and \code{FixedUpdate} runs once for every full step in it, from zero to five
 times per frame. The time that is left, divided by the step, is stored as
-\code{fixed\_alpha}, which can be used to draw objects between two steps. Very long frames,
-for example after a breakpoint, are treated as 0.25~s long.
+\code{fixed\_alpha}, which can be used to draw objects between two steps.
 
 The \emph{event bus} lets systems talk without knowing each other. An event published in
-one frame can be read by all systems in the next frame. Each event type has its own
-channel with two lists, one for publishing and one for reading, which are swapped at the
-start of a frame. Publishing takes a lock, so it is safe from several threads. For
-example, closing the window publishes \code{ExitRequested}, and the application stops
-after the next frame.
+one frame is read in the next: each event type has a list for publishing and a list for
+reading, swapped at the start of a frame. Publishing takes a lock, so it is safe from
+parallel systems.
 
-\emph{Logging} has five levels and a list of outputs (sinks). Messages are formatted with
-\code{std::format} only if their level is enabled.
+\subsection{Reflection and JSON}
+
+\code{common} has a JSON value type with a parser and a writer, and the functions
+\code{to\_json} and \code{from\_json}, which convert a value of any struct without code
+written for its type. They use C++26 static reflection~\cite{reflection}: the operator
+\code{\^{}\^{}} gives a compile-time description of a type,
+\code{nonstatic\_data\_members\_of} lists its members, and the expansion statement
+\code{template for} generates code for every member:
+\begin{codeblock}
+template for (constexpr auto member :
+              std::define_static_array(
+                  nonstatic_data_members_of(^^T, ctx)))
+{
+    visitor(identifier_of(member),
+            object.[:member:]);
+}
+\end{codeblock}
+The splice \code{[:member:]} turns the description back into an access to the member.
+Everything is resolved at compile time, so no type information is kept at run time.
+Fields may be numbers, \code{bool}, strings, enums (written by the names of their
+enumerators), durations, vectors, asset handles and nested structs. Members missing in the
+JSON keep their default values, and an error names the path of the wrong value, for
+example \code{entities.2.Transform.position}.
 
 \subsection{Platform}
 
@@ -249,174 +336,196 @@ The \code{platform} module wraps Raylib and provides five services, stored as re
 bound to several keys), \code{Audio} (sounds and music) and image decoding. Textures,
 fonts and sounds are loaded from bytes in memory and returned as typed handles. A handle
 uses the same index and generation idea as an entity, so a handle to an unloaded texture
-is detected and ignored. The \code{PlatformPlugin} adds systems that read input and
-begin and end the frame of drawing.
+is detected and ignored.
 
-\subsection{Assets}
+\subsection{Assets and Scenes}
 
-Asset files are built into the executable with \code{\#embed}, so a game needs no files
-next to it. The game registers the bytes of every file under its name in the
-\code{AssetCatalog}. The \code{AssetManager} loads a file as a texture, sound, music or
-font through \code{platform}, choosing the format by the file extension, and caches the
-handle by name, so a second load does not decode the file again. Loading returns
-\code{std::expected} with a handle or an \code{AssetError}, such as \code{NotFound} or
-\code{InvalidData}.
+Asset files are registered by name in the catalog, built into the executable with
+\code{\#embed} or read from disk (Fig.~\ref{fig:assets}). The manager decodes a file by
+its extension through \code{platform} and caches the handle by name. Loading returns
+\code{std::expected} with a handle or an error such as \code{NotFound}.
+
+A \emph{scene} is a JSON document with a list of entities. Each entity is an object with a
+member for every component, and left-out fields keep their default values:
+\begin{codeblock}[language={}]
+{"entities": [{
+    "Name": {"value": "player"},
+    "Transform": {"position": {"x": 64, "y": 32}},
+    "Sprite": {"texture": "girl.png", "layer": 2}
+}]}
+\end{codeblock}
+\code{load\_scene} reads the components through the component registry and loads the
+named assets through the manager; on an error it creates no entities. \code{save\_scene}
+writes all entities or chosen ones.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[box/.style={part, minimum width=1.55cm, minimum height=0.7cm}]
+    \node[box, minimum width=1.3cm, minimum height=0.5cm] (embed) at (0, 0.33)
+        {\code{\#embed}};
+    \node[box, minimum width=1.3cm, minimum height=0.5cm] (disk) at (0, -0.33)
+        {files on disk};
+    \node[box] (catalog) at (2.2, 0) {asset catalog};
+    \node[box] (manager) at (4.3, 0) {asset manager};
+    \node[box] (handles) at (6.5, 0) {textures, sounds,\\music, fonts};
+    \node[box] (scene) at (2.2, -1.45) {scene JSON};
+    \node[box] (registry) at (4.3, -1.45) {component\\registry};
+    \node[box] (world) at (6.5, -1.45) {entities in\\the world};
+    \draw[flow] (embed) -- (catalog);
+    \draw[flow] (disk) -- (catalog);
+    \draw[flow] (catalog) -- (manager);
+    \draw[flow] (manager) -- (handles);
+    \draw[flow] (catalog) -- (scene);
+    \draw[flow] (scene) -- node[note, above] {load} (registry);
+    \draw[flow] (registry) -- node[note, above] {reflect} (world);
+    \draw[flow] (registry) -- node[note, right] {asset names} (manager);
+    \draw[flow] (world.south) -- ++(0, -0.25) -| node[note, above, pos=0.25] {save}
+        (scene.south);
+\end{tikzpicture}
+\caption{Files and scenes: where asset bytes come from and how a scene becomes entities.}
+\label{fig:assets}
+\end{figure}
+
+\subsection{Render}
+
+The \code{render} module draws sprites, parts of textures with a tint, and simple shapes
+(Fig.~\ref{fig:render}). An entity with a \code{Camera} component chooses the part of the
+world on the screen by its position, zoom and rotation. Sprites outside this view are
+skipped, and a stable sort by layer keeps the order of items within a layer.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[box/.style={part, minimum width=1.3cm, minimum height=0.7cm}]
+    \node[box] (sprites) at (0, 0) {\code{Transform}\\+ \code{Sprite}};
+    \node[box] (cull) at (1.7, 0) {culling by\\camera view};
+    \node[box] (list) at (3.4, 0) {draw list};
+    \node[box] (sort) at (5.1, 0) {stable sort\\by layer};
+    \node[box] (draw) at (6.8, 0) {\code{platform}\\graphics};
+    \node[box] (shapes) at (3.4, -1.05) {shape queue};
+    \draw[flow] (sprites) -- (cull);
+    \draw[flow] (cull) -- (list);
+    \draw[flow] (list) -- (sort);
+    \draw[flow] (sort) -- (draw);
+    \draw[flow] (shapes) -- (list);
+    \node[note, left=2pt of shapes] {rectangles, circles,\\lines from systems};
+\end{tikzpicture}
+\caption{What the render module does every frame.}
+\label{fig:render}
+\end{figure}
+
+\subsection{Animation}
+
+A \code{SpriteAnimation} component holds named \emph{clips}. A clip is a list of frames of
+a sprite sheet with their durations, and it either loops or plays once. The
+\code{AnimationPlugin} advances the current clip of every entity in \code{PostUpdate} and
+sets the source rectangle of its \code{Sprite} to the current frame. A clip that plays once
+stops at its last frame and publishes \code{AnimationFinished}, so a game can, for
+example, return to the idle clip after an attack.
+
+A \emph{tween} changes the position, rotation, scale or tint of an entity from one value to
+another over time. The kind of change is a \code{std::variant}, and one of 13 \emph{easing
+curves} maps the elapsed share of the time to the share of the change (Fig.~\ref{fig:easing}).
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.8\columnwidth, height=3.3cm,
+    xmin=0, xmax=1, ymin=-0.05, ymax=1.18,
+    xlabel={share of the time}, ylabel={share of the change},
+    label style={font=\scriptsize}, tick label style={font=\tiny},
+    xtick={0, 0.5, 1}, ytick={0, 0.5, 1},
+    legend style={font=\tiny, at={(1.03,0.5)}, anchor=west, draw=none},
+    domain=0:1, samples=160, no markers, thick,
+]
+\addplot[black!45] {x};
+\addplot[blue!65!black] {x < 0.5 ? 4*x*x*x : 1 - (2 - 2*x)*(2 - 2*x)*(2 - 2*x)/2};
+\addplot[orange!85!black] {1 + 2.70158*(x - 1)*(x - 1)*(x - 1) + 1.70158*(x - 1)*(x - 1)};
+\addplot[violet] {x < 1/2.75 ? 7.5625*x*x :
+    (x < 2/2.75 ? 7.5625*(x - 1.5/2.75)*(x - 1.5/2.75) + 0.75 :
+    (x < 2.5/2.75 ? 7.5625*(x - 2.25/2.75)*(x - 2.25/2.75) + 0.9375 :
+    7.5625*(x - 2.625/2.75)*(x - 2.625/2.75) + 0.984375))};
+\legend{Linear, CubicInOut, BackOut, BounceOut}
+\end{axis}
+\end{tikzpicture}
+\caption{Four of the easing curves of tweens.}
+\label{fig:easing}
+\end{figure}
+
+A tween plays once, loops or goes back and forth, may start after a
+delay, and publishes \code{TweenFinished} when it ends:
+\begin{codeblock}
+animation::scale_to(world, coin, {1.5f, 1.5f},
+                    {.easing = Easing::BackOut});
+\end{codeblock}
 
 \subsection{Physics}
 
 The \code{physics} module simulates every entity that has a \code{Transform}, a
-\code{RigidBody} and a \code{Collider}. Bodies are static, dynamic or kinematic, with box
-or circle shapes. The simulation is done by Box2D, a C library, which we wrap in a small
-C++ module \code{box2d} that exports the Box2D functions the engine uses. The
-\code{PhysicsPlugin} steps the simulation in \code{FixedUpdate}. Before a step it passes to
-Box2D the components that the game has changed, found by comparing them with their copies
-from the previous step; after the step it writes positions, rotations and velocities back.
-Box2D works in meters, so world units are converted with a scale, by default 100 units per
-meter. Contacts become \code{CollisionStarted}, \code{CollisionEnded},
-\code{TriggerEntered} and \code{TriggerExited} events on the event bus. The module also
-offers \code{raycast()} and \code{apply\_impulse()}.
+\code{RigidBody} and a \code{Collider} (box or circle) with Box2D in \code{FixedUpdate}.
+Before a step it passes to Box2D the components that the game has changed, found by
+comparing them with their copies from the previous step; after the step it writes
+positions, rotations and velocities back.
+Contacts become \code{CollisionStarted}, \code{CollisionEnded}, \code{TriggerEntered} and
+\code{TriggerExited} events on the event bus. The module also offers \code{raycast()} and
+\code{apply\_impulse()}.
 
 \subsection{Particles}
 
-An \code{Emitter} component describes particles: how many per second, their lifetime,
-speed, direction, acceleration (for example gravity), and start and end color and size.
-Each emitter has its own \emph{pool} of particles with a fixed capacity, by default 1024.
-The pool is a \emph{structure of arrays}: positions, velocities and ages are kept in
-separate \code{float} arrays. Thus several particles can be loaded into one SIMD register
-and updated by one instruction, as in the shortened loop below. On our computers a
-register holds four floats. The particles left over at the end, fewer than one register,
-are updated by normal scalar code.
+An \code{Emitter} component describes particles and keeps them in a pool stored as a
+\emph{structure of arrays}, so \code{std::simd} updates several particles with one
+instruction. Emitters share no data and can be simulated on the thread pool.
 
-\begin{codeblock}
-using FloatVector = std::simd::vec<float>;
-auto px = unchecked_load<FloatVector>(chunk(m_position_x));
-px += vx * dt;  // four particles at once
-unchecked_store(px, chunk(m_position_x));
-\end{codeblock}
+\subsection{Debug}
 
-The pool also has a plain scalar version of the same loop. A unit test checks that both
-versions give the same results, and the benchmarks compare their speed. Dead particles
-are removed by moving the last particle into their place, because the order of particles
-does not matter. The \code{ParticlePlugin} simulates all emitters in \code{Update} and
-draws the particles as squares in \code{Render}. Emitters share no data, so they can also run on
-the thread pool, about 3$\times$ faster with a million particles.
+The \code{debug} module is meant for debug builds. Besides the frame rate and collider
+outlines in the game window, it opens a separate window drawn with Dear ImGui, with
+dockable panels: the entities, an inspector with the component values of the selected
+entity, statistics that the game sets, and the log. The inspector shows every type in the
+component registry, so the game's own components appear in it once they are registered. A
+console, in the window and in the terminal, runs commands such as \code{inspect player}
+or \code{log\_level debug}, and a game can add its own.
 
-\section{Sample Game: Yozakura}
+\section{Tests, Examples and Documentation}
 
-Yozakura (Fig.~\ref{fig:game}) is a small game that tests the engine as a whole. The
-player controls a girl under a cherry tree at night and catches falling spirits. A missed
-spirit costs one of three lives, and golden spirits give more points. The girl can run,
-jump and dash. The game becomes faster over time and shows the best score of the session.
+The engine has about 11\,500 lines of code and 6\,400 lines of unit tests. Every module
+has its tests (Fig.~\ref{fig:tests}). They run in both builds: in Debug the contracts are
+checked as well. All 333 test cases pass, also on every push in GitHub Actions.
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{figures/yozakura.png}}
-\caption{The sample game Yozakura. The falling petals and the flames of the spirits are
-drawn by the particle system.}
-\label{fig:game}
-\end{figure}
-
-The girl is a dynamic body that does not rotate, and the ground and the walls are static
-bodies; a short ray below her feet tells whether she stands on the ground. The game has no
-asset files yet: all images are drawn pixel by pixel in code, and the sounds and the music
-are computed as waves and packed into WAV files in memory. The game is about 2200 lines in
-three modules.
-Its \code{main} function shows how a game uses the engine:
-\begin{codeblock}
-Application app;
-app.add_plugin(platform::PlatformPlugin{...});
-app.add_system(Stage::PreUpdate, "handle_keys",
-               handle_keys);
-app.add_plugin(physics::PhysicsPlugin{...});
-// ... twelve more systems
-app.add_plugin(particles::ParticlePlugin{});
-app.run();
-\end{codeblock}
-
-\section{Testing}
-
-Every implemented module has unit tests: \code{ecs} has 40 test cases, \code{core} 57,
-\code{platform} 22, \code{assets} 12, \code{physics} 27 and \code{particles} 29. Tests run
-in both builds: in Debug the contracts are checked as well. Tests that need a window or an
-audio device are skipped on a computer without them. All 187 test cases pass, also on
-every push in GitHub Actions.
-
-\section{Benchmarks}
-
-Benchmarks use the \code{BENCHMARK} macro of Catch2, which runs code many times and
-reports the mean time. They were run on a laptop with an Intel Core i7-13700H in the
-Release build (\code{-O3}).
-
-\subsection{Particles: SIMD and Scalar Code}
-
-Table~\ref{tab:particles} shows the time to simulate one step of a full pool. The SIMD and
-the scalar versions take almost the same time. The reason is that GCC
-\emph{auto-vectorizes} the scalar loop: at \code{-O3} it turns the simple loop into SIMD
-code by itself.
-
-\begin{table}[htbp]
-\caption{One Simulation Step of a Particle Pool}
-\label{tab:particles}
-\centering
-\footnotesize
-\begin{tabular}{@{}rrr@{}}
-\toprule
-\textbf{Particles} & \textbf{SIMD} & \textbf{Scalar} \\
-\midrule
-1\,000 & 0.60~\textmu s & 0.61~\textmu s \\
-10\,000 & 7.0~\textmu s & 6.5~\textmu s \\
-100\,000 & 74~\textmu s & 70~\textmu s \\
-1\,000\,000 & 1.06~ms & 1.03~ms \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-To check this, we built the benchmarks again with auto-vectorization switched off
-(\code{-fno-tree-vectorize}) and also with AVX2 instructions (\code{-march=native}).
-Fig.~\ref{fig:vectorize} shows the results for 100\,000 particles. Without
-auto-vectorization the scalar code is about two times slower, while the \code{std::simd}
-code keeps its speed. AVX2 did not help: the loop is limited by memory, not arithmetic.
-
-\begin{figure}[htbp]
+\begin{figure}[!t]
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-    width=\columnwidth, height=4.6cm,
-    ybar, bar width=9pt,
-    ymin=0, ymax=165,
-    ylabel={time, \textmu s}, ylabel style={font=\footnotesize},
-    symbolic x coords={O3, O3 no vec., native, native no vec.},
-    xtick=data,
-    xticklabel style={font=\scriptsize},
-    yticklabel style={font=\scriptsize},
+    width=\columnwidth, height=3.5cm,
+    xbar, bar width=3pt, xmin=0, xmax=66,
+    symbolic y coords={render, particles, physics, animation, debug, assets, platform,
+                       core, ecs, common},
+    ytick=data, y dir=normal,
+    tick label style={font=\tiny}, xlabel={test cases}, xlabel style={font=\scriptsize},
     nodes near coords, nodes near coords style={font=\tiny},
-    xtick pos=bottom,
-    legend columns=2,
-    legend style={font=\scriptsize, at={(0.5,-0.22)}, anchor=north},
-    enlarge x limits=0.18,
+    enlarge y limits=0.07, axis x line*=bottom, axis y line*=left, tick align=outside,
 ]
-\addplot[fill=blue!50] coordinates
-    {(O3,74) (O3 no vec.,71) (native,69) (native no vec.,68)};
-\addplot[fill=orange!60] coordinates
-    {(O3,70) (O3 no vec.,144) (native,67) (native no vec.,146)};
-\legend{\code{std::simd}, scalar}
+\addplot[fill=orange!60, draw=orange!70!black] coordinates {
+    (26,common) (57,ecs) (57,core) (22,platform) (30,assets) (36,debug)
+    (31,animation) (27,physics) (29,particles) (18,render)};
 \end{axis}
 \end{tikzpicture}
-\caption{One step of 100\,000 particles with different compiler options. ``No vec.''
-means that auto-vectorization is switched off.}
-\label{fig:vectorize}
+\caption{Unit test cases of every module, 333 in total.}
+\label{fig:tests}
 \end{figure}
 
-So explicit \code{std::simd} code gives the same speed as the best compiler output, and
-it does not depend on whether the compiler manages to vectorize the loop. A small change
-in the loop can stop auto-vectorization without any warning, while explicit SIMD code
-stays vectorized.
+Three programs in the repository use the engine and serve as references for games:
+\code{hello}, the smallest complete game; \code{render\_demo}, which shows rendering,
+animation, assets and scenes; and the game \code{yozakura}, which uses all modules.
 
-Other results for particles: emitting a burst of 100\,000 particles with random speed and
-direction takes 1.09~ms. A full frame of the particle plugin takes 11~\textmu s for
-10~emitters (10\,240 particles), 110~\textmu s for 100~emitters, and 1.5--1.8~ms for
-1000~emitters (about one million particles). At 60 frames per second a frame lasts
-16.7~ms, so even one million particles use about a tenth of it. Drawing the particles is
-not measured yet.
+The documentation site is built with Sphinx and published on GitHub Pages. It has a
+tutorial, a guide for every module and an API reference that Doxygen generates from the
+comments of the module interfaces.
+
+\section{Benchmarks}
+
+Benchmarks use Catch2 and were run on an Intel Core i7-13700H in the Release build
+(\code{-O3}).
 
 \subsection{Core}
 
@@ -426,7 +535,7 @@ one nanosecond per system. A log message below the enabled level costs 0.4~ns, s
 messages can stay in the code. Events are the most expensive part, about 17~ns per event,
 mostly because of the lock in \code{publish}.
 
-\begin{table}[htbp]
+\begin{table}[t]
 \caption{Overhead of the Core Module}
 \label{tab:core}
 \centering
@@ -443,6 +552,40 @@ Publish and read one event & 63~ns \\
 \end{tabular}
 \end{table}
 
+\subsection{Particles}
+
+One step of a million particles takes about 1~ms. A plain scalar loop is as fast as the
+\code{std::simd} code, because GCC \emph{auto-vectorizes} it; without auto-vectorization it
+is two times slower (Fig.~\ref{fig:simd}). Explicit SIMD code does not depend on whether
+the compiler manages to vectorize a loop.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.97\columnwidth, height=2.7cm,
+    xbar, bar width=6pt, xmin=0, xmax=175,
+    symbolic y coords={without auto-vect., -O3},
+    ytick=data, enlarge y limits=0.5,
+    tick label style={font=\tiny}, xlabel={time of one step, \textmu s},
+    xlabel style={font=\scriptsize},
+    nodes near coords, nodes near coords style={font=\tiny},
+    legend style={font=\tiny, at={(0.98,0.98)}, anchor=north east},
+    reverse legend, axis x line*=bottom, axis y line*=left, tick align=outside,
+    legend image code/.code={\draw[#1] (0cm,-0.06cm) rectangle (0.25cm,0.06cm);},
+]
+\addplot[fill=orange!60, draw=orange!70!black] coordinates
+    {(70,-O3) (144,without auto-vect.)};
+\addplot[fill=violet!45, draw=violet] coordinates
+    {(74,-O3) (71,without auto-vect.)};
+\legend{scalar loop, \code{std::simd}}
+\end{axis}
+\end{tikzpicture}
+\caption{One simulation step of 100\,000 particles.}
+\label{fig:simd}
+\end{figure}
+On the thread pool, emitters with a million particles are simulated about 3$\times$ faster.
+
 \section{Problems We Met}
 
 C++26 support in GCC~16 is new, and we met several problems:
@@ -451,38 +594,25 @@ C++26 support in GCC~16 is new, and we met several problems:
           includes the \code{<simd>} header in its global module fragment.
     \item \code{partial\_store} of \code{std::simd} wrote short chunks incorrectly, so the
           SIMD loop handles only full registers and leaves the rest to scalar code.
-    \item The compiler crashed (an internal compiler error) on one \code{std::memcpy} call
-          in the Release build; we replaced it with a vector constructor.
+    \item When several modules instantiated the same handle type, GCC wrote module files
+          that it could not read back, so \code{common} instantiates every handle type
+          once, explicitly.
     \item stdexec does not compile through a module, so only the thread pool includes it.
-    \item Raylib crashed when it was given invalid font data, so \code{platform} checks the
-          tables of a font file before passing it to Raylib.
-    \item Macros and \code{static const} values of the Box2D header cannot be exported
-          from a module, so the \code{box2d} module exports only functions and types, and
-          a null id is written as a value-initialized \code{b2BodyId\{\}}.
 \end{itemize}
 
-\section{Current State and Future Work}
+\section{Future Work}
 
-The base of the engine works: \code{ecs}, \code{core}, \code{platform}, \code{assets},
-\code{physics} and \code{particles} are implemented and tested, and the sample game runs
-on them. The following work remains:
-\begin{itemize}
-    \item \code{render}: drawing \code{Sprite} components with a camera, culling and
-          layers. Its interface is written; today the game draws its scene itself.
-    \item \code{debug}: an in-game overlay, a console and an entity inspector. Its
-          interface is written.
-    \item Loading and saving of scenes, with reflection helpers that convert components
-          to and from JSON with C++26 reflection. Their interfaces are written.
-    \item Assets of the sample game as real files loaded through \code{assets}.
-\end{itemize}
+All planned modules of Ember are implemented and tested. Editing component values in the
+inspector, together with scene saving, would make a simple scene editor. The cost of
+drawing sprites and particles is not measured yet. Other compilers and platforms can follow
+once they support reflection and contracts.
 
 \section{Conclusion}
 
-Ember shows that a small game framework can be built with C++26 modules and the newest
-standard library features on the current GCC. The ECS, the main loop, the event bus, the
-platform layer, physics, assets and the particle system work together in a playable game
-and are covered by 187 unit tests.
-The next steps are the remaining modules and scenes.
+Ember shows that a complete small game framework can be built with C++26 modules and the
+newest features of the language on the current GCC. Static reflection removes the code
+usually written per type for saving, loading and inspecting components, and the ten
+modules work together in the example programs.
 
 \section*{Acknowledgment}
 
@@ -496,12 +626,16 @@ videogames programming.'' [Online]. Available: \url{https://www.raylib.com}
 [Online]. Available: \url{https://github.com/RobLoach/raylib-cpp}
 \bibitem{catch2} ``Catch2: a modern, C++-native test framework for unit-tests, TDD and
 BDD.'' [Online]. Available: \url{https://github.com/catchorg/Catch2}
+\bibitem{reflection} W. Childers, P. Dimov, D. Katz, B. Revzin, A. Sutton, F. Vali, and
+D. Vandevoorde, ``Reflection for C++26,'' ISO/IEC JTC1/SC22/WG21, P2996.
 \bibitem{simd} M. Kretz, ``std::simd --- merge data-parallel types from the Parallelism
 TS~2,'' ISO/IEC JTC1/SC22/WG21, P1928.
 \bibitem{contracts} J. Berne, T. Doumler, and A. Krzemie\'nski, ``Contracts for C++,''
 ISO/IEC JTC1/SC22/WG21, P2900.
 \bibitem{box2d} E. Catto, ``Box2D: a 2D physics engine for games.'' [Online].
 Available: \url{https://box2d.org}
+\bibitem{imgui} O. Cornut, ``Dear ImGui: bloat-free graphical user interface library for
+C++.'' [Online]. Available: \url{https://github.com/ocornut/imgui}
 \bibitem{stdexec} NVIDIA, ``stdexec: the reference implementation of std::execution.''
 [Online]. Available: \url{https://github.com/NVIDIA/stdexec}
 \bibitem{entt} M. Caini, ``EnTT: a fast and reliable entity component system.''
