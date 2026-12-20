@@ -1,12 +1,20 @@
 // Tries out render, debug and assets: a grid of spinning sprites drawn by the render plugin
 // through a camera the keys move, shapes under the mouse and the debug overlay on top.
 //
-// The texture, the sound and the scene are files in assets/, embedded into the executable with
-// #embed and loaded through the asset manager. The scene holds the camera and the named sprites
-// in the middle of the grid; the rest of the grid is created in code.
+// Also an example of how a game uses its files, all of them in assets/:
+// - Every file is embedded with #embed, so the executable runs on its own.
+// - settings.json holds the speeds and the size of the grid. It is read into DemoSettings with
+//   ember::from_json, which needs no code for that struct.
+// - scene.json holds the camera and the named sprites in the middle of the grid, with the
+//   demo's own Spin component. The rest of the grid is created in code.
+// - R reads assets/ from disk again and builds the demo anew, so the texture, the sound, the
+//   scene and the settings can be edited while the demo runs.
+// - F5 saves the entities of the scene, with where the camera is and how the sprites are
+//   turned, to assets/_quicksave.json; F9 loads them back.
 //
 // Controls: WASD move, Q/E rotate, mouse wheel zoom, Space plays a sound, F flips the sprites,
-// the key left of 1 shows the debug overlay, Escape quits.
+// R reads the files again, F5 saves, F9 loads, the key left of 1 shows the debug overlay,
+// Escape quits.
 
 import ember.assets;
 import ember.common;
@@ -22,9 +30,11 @@ namespace
 
 using ember::Color;
 using ember::Handle;
-using ember::Rect;
+using ember::Json;
+using ember::JsonError;
 using ember::Vec2;
 using ember::assets::AssetCatalog;
+using ember::assets::AssetError;
 using ember::assets::AssetManager;
 using ember::core::Application;
 using ember::core::Stage;
@@ -52,14 +62,18 @@ constexpr unsigned char beep_wav[] = {
 constexpr unsigned char scene_json[] = {
 #embed "assets/scene.json"
 };
+constexpr unsigned char settings_json[] = {
+#embed "assets/settings.json"
+};
 
-constexpr int grid_size = 40;
+constexpr std::string_view texture_file = "checker.png";
+constexpr std::string_view sound_file = "beep.wav";
+constexpr std::string_view scene_file = "scene.json";
+constexpr std::string_view settings_file = "settings.json";
+// Starts with "_", so git ignores it
+constexpr std::string_view quicksave_file = "_quicksave.json";
+
 constexpr int named_radius = 1;
-constexpr float grid_spacing = 96.0f;
-constexpr float camera_speed = 400.0f;
-constexpr float rotation_speed = 1.0f;
-constexpr float zoom_step = 1.1f;
-constexpr float sprite_spin_speed = 0.5f;
 constexpr int layer_count = 3;
 constexpr int shape_layer = 10;
 
@@ -75,12 +89,43 @@ struct Spin
     float speed = 0.0f;
 };
 
-/// Resources the demo loads at startup.
-struct DemoAssets
+/// Settings read from settings.json. Members missing in the file keep these values.
+struct DemoSettings
 {
+    /// Number of sprites along each side of the grid.
+    int grid_size = 40;
+    /// Distance between neighbouring sprites in pixels.
+    float grid_spacing = 96.0f;
+    /// Speed of the camera in screen pixels per second.
+    float camera_speed = 400.0f;
+    /// Speed of the camera's rotation in radians per second.
+    float rotation_speed = 1.0f;
+    /// Factor by which one step of the mouse wheel zooms.
+    float zoom_step = 1.1f;
+    /// Speed of the sprites created in code, in radians per second.
+    float spin_speed = 0.5f;
+};
+
+/// What the demo has loaded and created, so all of it can be replaced when the files change.
+struct DemoState
+{
+    /// Settings from settings.json.
+    DemoSettings settings{};
     /// Sound played with Space; null without an audio device.
     Handle<ember::Sound> beep{};
+    /// Entities from the scene file or the quicksave.
+    std::vector<Entity> scene{};
+    /// Sprites created in code around the scene.
+    std::vector<Entity> grid{};
 };
+
+// The assets folder next to this source file. Reading the files from there, and not from the
+// folder the demo is started in, lets them be edited in place while the demo runs.
+std::filesystem::path assets_folder()
+{
+    return std::filesystem::path{std::source_location::current().file_name()}.parent_path() /
+           "assets";
+}
 
 void bind_actions(Input& input)
 {
@@ -92,61 +137,107 @@ void bind_actions(Input& input)
     input.bind("turn_right", Key::E);
     input.bind("beep", Key::Space);
     input.bind("flip", Key::F);
+    input.bind("reload", Key::R);
+    input.bind("save", Key::F5);
+    input.bind("load", Key::F9);
     input.bind("quit", Key::Escape);
 }
 
-void add_files(AssetCatalog& catalog)
+void add_embedded_files(AssetCatalog& catalog)
 {
-    catalog.add("checker.png", std::as_bytes(std::span{checker_png}));
-    catalog.add("beep.wav", std::as_bytes(std::span{beep_wav}));
-    catalog.add("scene.json", std::as_bytes(std::span{scene_json}));
+    catalog.add(texture_file, std::as_bytes(std::span{checker_png}));
+    catalog.add(sound_file, std::as_bytes(std::span{beep_wav}));
+    catalog.add(scene_file, std::as_bytes(std::span{scene_json}));
+    catalog.add(settings_file, std::as_bytes(std::span{settings_json}));
 }
 
-DemoAssets load_assets(World& world)
+// Settings that cannot be read are reported, and the demo goes on with the default values.
+DemoSettings read_settings(const AssetCatalog& catalog)
 {
-    DemoAssets assets{};
-    if (const auto beep = world.resource<AssetManager>().load_sound("beep.wav"))
+    const std::optional<std::string_view> text = catalog.find_text(settings_file);
+    if (!text)
     {
-        assets.beep = *beep;
+        return {};
     }
-    else
+    std::expected<DemoSettings, JsonError> settings = Json::parse(*text).and_then(
+        [](const Json& json) { return ember::from_json<DemoSettings>(json); });
+    if (!settings)
     {
-        ember::core::log_warning("the sound cannot be loaded, the demo runs without sound");
+        ember::core::log_warning("{}: {}: {}; the default settings are used", settings_file,
+                                 settings.error().path, settings.error().message);
+        return {};
     }
-    return assets;
+    return *settings;
 }
 
-// Loads the scene file, then fills the rest of the grid with sprites like those in the scene.
-void create_scene(World& world)
+Handle<ember::Sound> load_beep(AssetManager& manager)
 {
-    const auto entities =
-        ember::assets::load_scene(world, *world.resource<AssetCatalog>().find_text("scene.json"));
+    const std::expected<Handle<ember::Sound>, AssetError> beep = manager.load_sound(sound_file);
+    if (!beep)
+    {
+        ember::core::log_warning("{} cannot be loaded, the demo runs without sound", sound_file);
+        return {};
+    }
+    return *beep;
+}
+
+// Replaces the entities of the scene with those of a scene file in the catalog. If the file
+// cannot be loaded, the current scene stays.
+void load_scene_file(World& world, std::string_view file)
+{
+    const std::optional<std::string_view> text = world.resource<AssetCatalog>().find_text(file);
+    if (!text)
+    {
+        ember::core::log_warning("there is no file {}", file);
+        return;
+    }
+    std::expected<std::vector<Entity>, JsonError> entities =
+        ember::assets::load_scene(world, *text);
     if (!entities)
     {
-        ember::core::log_error("the scene cannot be loaded: {}: {}", entities.error().path,
+        ember::core::log_error("{} cannot be loaded: {}: {}", file, entities.error().path,
                                entities.error().message);
         return;
     }
-    for (const Entity entity : *entities)
+
+    DemoState& state = world.resource<DemoState>();
+    for (const Entity entity : state.scene)
+    {
+        world.destroy(entity);
+    }
+    state.scene = *std::move(entities);
+    for (const Entity entity : state.scene)
     {
         if (world.has<Camera>(entity))
         {
             world.resource<ember::render::ActiveCamera>().entity = entity;
         }
     }
+}
 
-    // Already loaded by the scene, so the manager returns the cached texture
-    const auto texture = world.resource<AssetManager>().load_texture("checker.png");
+// Fills the grid around the scene with sprites like those in the scene file.
+void create_grid(World& world)
+{
+    DemoState& state = world.resource<DemoState>();
+    for (const Entity entity : state.grid)
+    {
+        world.destroy(entity);
+    }
+    state.grid.clear();
+
+    // The scene has loaded the texture already, so the manager returns the cached one
+    const auto texture = world.resource<AssetManager>().load_texture(texture_file);
     if (!texture)
     {
-        ember::core::log_error("the texture cannot be loaded");
+        ember::core::log_error("{} cannot be loaded", texture_file);
         return;
     }
 
     constexpr std::array tints{orange, teal, yellow};
-    for (int y = -grid_size / 2; y < grid_size / 2; ++y)
+    const DemoSettings& settings = state.settings;
+    for (int y = -settings.grid_size / 2; y < settings.grid_size / 2; ++y)
     {
-        for (int x = -grid_size / 2; x < grid_size / 2; ++x)
+        for (int x = -settings.grid_size / 2; x < settings.grid_size / 2; ++x)
         {
             // The middle of the grid is in the scene file
             if (std::abs(x) <= named_radius && std::abs(y) <= named_radius)
@@ -156,15 +247,77 @@ void create_scene(World& world)
             const int kind = std::abs(x + y) % layer_count;
             const float scale = 1.0f + static_cast<float>(kind);
             const Entity entity = world.create();
-            world.add<Transform>(entity, {.position = {static_cast<float>(x) * grid_spacing,
-                                                       static_cast<float>(y) * grid_spacing},
-                                          .scale = {scale, scale}});
+            world.add<Transform>(entity,
+                                 {.position = {static_cast<float>(x) * settings.grid_spacing,
+                                               static_cast<float>(y) * settings.grid_spacing},
+                                  .scale = {scale, scale}});
             world.add<Sprite>(entity, {.texture = *texture,
                                        .tint = tints[static_cast<std::size_t>(kind)],
                                        .layer = kind});
-            world.add<Spin>(entity, {sprite_spin_speed});
+            world.add<Spin>(entity, {settings.spin_speed});
+            state.grid.push_back(entity);
         }
     }
+}
+
+// Builds the demo from the files in the catalog, whether embedded or read from disk.
+void build_demo(World& world)
+{
+    DemoState& state = world.resource<DemoState>();
+    state.settings = read_settings(world.resource<AssetCatalog>());
+    state.beep = load_beep(world.resource<AssetManager>());
+    load_scene_file(world, scene_file);
+    create_grid(world);
+}
+
+// Reads assets/ from disk over the embedded files, then builds the demo anew from them.
+void reload_from_disk(World& world)
+{
+    const std::filesystem::path folder = assets_folder();
+    const std::expected<std::size_t, AssetError> count =
+        world.resource<AssetCatalog>().add_directory(folder);
+    if (!count)
+    {
+        ember::core::log_warning("{} cannot be read, the demo keeps its files", folder.string());
+        return;
+    }
+    ember::core::log_info("read {} files from {}", *count, folder.string());
+
+    // The texture and the sound are decoded again from the new files. That makes the handles
+    // of every sprite stale, so all of them are created again.
+    DemoState& state = world.resource<DemoState>();
+    for (const Entity entity : state.scene)
+    {
+        world.destroy(entity);
+    }
+    state.scene.clear();
+    world.resource<AssetManager>().clear();
+    build_demo(world);
+}
+
+// Saves only the entities of the scene; the grid is created in code anyway.
+void quicksave(World& world)
+{
+    const std::filesystem::path path = assets_folder() / quicksave_file;
+    std::ofstream file{path};
+    file << ember::assets::save_scene(world, world.resource<DemoState>().scene);
+    if (!file)
+    {
+        ember::core::log_warning("{} cannot be written", path.string());
+        return;
+    }
+    ember::core::log_info("saved the scene to {}", path.string());
+}
+
+void quickload(World& world)
+{
+    const std::filesystem::path path = assets_folder() / quicksave_file;
+    if (!world.resource<AssetCatalog>().add_file(path))
+    {
+        ember::core::log_warning("nothing is saved yet, press F5 first");
+        return;
+    }
+    load_scene_file(world, quicksave_file);
 }
 
 bool is_typing(const World& world)
@@ -187,7 +340,7 @@ void handle_keys(World& world)
     {
         if (Audio* audio = world.try_resource<Audio>(); audio != nullptr)
         {
-            audio->play_sound(world.resource<DemoAssets>().beep);
+            audio->play_sound(world.resource<DemoState>().beep);
         }
     }
     if (input.is_action_pressed("flip"))
@@ -196,6 +349,18 @@ void handle_keys(World& world)
         {
             sprite.is_flipped_x = !sprite.is_flipped_x;
         }
+    }
+    if (input.is_action_pressed("reload"))
+    {
+        reload_from_disk(world);
+    }
+    if (input.is_action_pressed("save"))
+    {
+        quicksave(world);
+    }
+    if (input.is_action_pressed("load"))
+    {
+        quickload(world);
     }
 }
 
@@ -206,6 +371,7 @@ void move_camera(World& world)
         return;
     }
     const Input& input = world.resource<Input>();
+    const DemoSettings& settings = world.resource<DemoState>().settings;
     const float dt = world.resource<ember::core::Time>().delta.count();
     const Entity active = world.resource<ember::render::ActiveCamera>().entity;
     if (!world.is_alive(active) || !world.has<Camera>(active))
@@ -213,10 +379,10 @@ void move_camera(World& world)
         return;
     }
     Camera& camera = world.get<Camera>(active);
-    camera.position += Vec2{input.axis("left", "right"), input.axis("up", "down")} * camera_speed *
-                       dt / camera.zoom;
-    camera.rotation += input.axis("turn_left", "turn_right") * rotation_speed * dt;
-    camera.zoom *= std::pow(zoom_step, input.mouse_wheel());
+    camera.position += Vec2{input.axis("left", "right"), input.axis("up", "down")} *
+                       settings.camera_speed * dt / camera.zoom;
+    camera.rotation += input.axis("turn_left", "turn_right") * settings.rotation_speed * dt;
+    camera.zoom *= std::pow(settings.zoom_step, input.mouse_wheel());
 }
 
 void spin_sprites(World& world)
@@ -247,17 +413,30 @@ void show_stats(World& world)
     {
         ++sprite_count;
     }
+    const DemoState& state = world.resource<DemoState>();
     const Camera camera = ember::render::active_camera(world);
     auto& overlay = world.resource<ember::debug::DebugOverlay>();
     overlay.set_stat("sprites", std::format("{}", sprite_count));
+    overlay.set_stat("scene entities", std::format("{}", state.scene.size()));
     overlay.set_stat("zoom", std::format("{:.2f}", camera.zoom));
+    // The manager knows the file every handle was loaded from
+    const AssetManager& manager = world.resource<AssetManager>();
+    for (const Entity entity : state.scene)
+    {
+        if (const Sprite* sprite = world.try_get<Sprite>(entity))
+        {
+            overlay.set_stat("texture",
+                             std::string{manager.name_of(sprite->texture).value_or("none")});
+            break;
+        }
+    }
 }
 
 void draw_help(World& world)
 {
-    world.resource<Graphics>().draw_text(
-        "WASD move, Q/E rotate, wheel zoom, Space sound, F flip, ` overlay", {12.0f, 12.0f}, 20.0f,
-        Color::white);
+    world.resource<Graphics>().draw_text("WASD move, Q/E rotate, wheel zoom, Space sound, F flip, "
+                                         "R reload files, F5 save, F9 load, ` overlay",
+                                         {12.0f, 12.0f}, 20.0f, Color::white);
 }
 
 } // namespace
@@ -280,11 +459,11 @@ int main()
                    [](World& world)
                    {
                        bind_actions(world.resource<Input>());
-                       add_files(world.resource<AssetCatalog>());
+                       add_embedded_files(world.resource<AssetCatalog>());
                        // The scene has Spin components, so the registry must know the type
                        world.resource<ember::ecs::ComponentRegistry>().register_component<Spin>();
-                       world.insert_resource(load_assets(world));
-                       create_scene(world);
+                       world.insert_resource(DemoState{});
+                       build_demo(world);
                    });
     app.add_system(Stage::Update, "handle_keys", handle_keys);
     app.add_system(Stage::Update, "move_camera", move_camera);

@@ -1,0 +1,8 @@
+{
+    "grid_size": 40,
+    "grid_spacing": 96,
+    "camera_speed": 400,
+    "rotation_speed": 1,
+    "zoom_step": 1.1,
+    "spin_speed": 0.5
+}
