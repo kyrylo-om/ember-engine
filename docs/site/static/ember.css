@@ -62,6 +62,16 @@ body[data-theme="light"] {
     .page:has(.toc-drawer.no-toc) .content {
         width: 59em;
     }
+
+    /* Below this width the sidebar and a full column do not fit, so the column narrows */
+    .main {
+        min-width: 0;
+    }
+
+    .content {
+        flex: 0 1 auto;
+        min-width: 0;
+    }
 }
 
 @media (max-width: 67em) {
@@ -649,19 +659,57 @@ article pre.mermaid .labelBkg {
 
 /* ---------- On this page ----------
 
-   A line runs along the entries and the current one marks it in orange. Lines divide the
-   sections of the page; their subsections are indented below them without lines. */
+   It matches the sidebar on the left: the same background, a title like the section labels,
+   and lines between the sections of the page. The subsections of a section hang from a line
+   under it, and the entry being read is tinted and marks that line in orange. */
 
-.toc-title {
-    letter-spacing: 0.08em;
-    font-weight: 600;
+.toc-drawer {
+    background: var(--color-sidebar-background);
+    border-left: 1px solid var(--color-sidebar-background-border);
+}
+
+.toc-sticky {
+    background: radial-gradient(ellipse 12rem 8rem at 100% 0, var(--ember-glow), transparent);
 }
 
 .toc-title-container {
-    padding-bottom: 0.6rem;
+    margin: 0 0 0.5rem 1rem;
+    padding: 1.9rem 0 0.75rem;
+    border-bottom: 1px solid var(--ember-border);
+}
+
+.toc-title {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding-left: 0;
+    color: var(--color-foreground-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    user-select: none;
+}
+
+.toc-title::before {
+    content: "";
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    background: var(--ember-accent);
+    -webkit-mask: var(--ember-icon-contents) center / contain no-repeat;
+    mask: var(--ember-icon-contents) center / contain no-repeat;
+}
+
+body {
+    --ember-icon-contents: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" \
+viewBox="0 0 16 16"><path d="M5.75 2.5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5Zm0 \
+5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1 0-1.5Zm0 5h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 \
+1 0-1.5ZM2 14a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm1-6a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM2 4a1 1 0 1 1 \
+0-2 1 1 0 0 1 0 2Z"/></svg>');
 }
 
 .toc-tree {
+    margin-left: 0.6rem;
     padding-left: 0;
     border-left: 0;
     line-height: 1.35;
@@ -677,39 +725,55 @@ article pre.mermaid .labelBkg {
 
 .toc-tree a.reference {
     display: block;
+    margin: 1px 0;
     padding: 0.3rem 0.6rem 0.3rem 0.85rem;
     color: var(--color-foreground-secondary);
-    border-left: 2px solid var(--ember-border);
-    transition: color 0.15s ease, border-color 0.15s ease;
+    border-radius: 0 6px 6px 0;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+/* The sections of the page: entries of their own, with lines between them */
+.toc-tree > ul > li > ul > li > a.reference {
+    padding-left: 0.4rem;
+    color: var(--color-foreground-primary);
+    font-weight: 500;
+    border-radius: 6px;
 }
 
 .toc-tree > ul > li > ul > li + li {
-    margin-top: 0.3rem;
-    padding-top: 0.3rem;
-    border-top: 1px solid var(--ember-border-soft);
+    margin-top: 0.45rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--ember-border);
+}
+
+/* Their subsections hang from a line */
+.toc-tree > ul > li > ul > li > ul {
+    margin: 0.1rem 0 0.2rem 0.4rem;
+    border-left: 1px solid var(--ember-border);
 }
 
 .toc-tree ul ul ul a.reference {
-    padding-left: 1.6rem;
     font-size: 0.95em;
-    color: var(--color-foreground-muted);
 }
 
 .toc-tree ul ul ul ul a.reference {
-    padding-left: 2.35rem;
+    padding-left: 1.6rem;
+    color: var(--color-foreground-muted);
 }
 
 .toc-tree a.reference:hover {
     color: var(--color-foreground-primary);
-    border-left-color: var(--color-foreground-border);
+    background: var(--color-background-hover);
 }
 
 .toc-tree li.scroll-current > a.reference {
     color: var(--color-toc-item-text--active);
     font-weight: 600;
-    border-left-color: var(--ember-accent);
-    background: linear-gradient(90deg, color-mix(in srgb, var(--ember-accent) 10%, transparent),
-        transparent);
+    background: color-mix(in srgb, var(--ember-accent) 11%, transparent);
+}
+
+.toc-tree ul ul ul li.scroll-current > a.reference {
+    box-shadow: inset 2px 0 0 var(--ember-accent);
 }
 
 /* Classes and functions are listed as plain names, like the headings */
@@ -945,6 +1009,58 @@ dialog.ember-search::backdrop {
 ::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
+}
+
+/* Furo hides "On this page" while its panel is shown, so only the theme button sets display */
+.content-icon-container .theme-toggle {
+    display: flex;
+}
+
+/* The theme button, and "On this page" on narrower screens, follow the page as it scrolls.
+   They stand in the margin to the right of the text, one under the other. */
+.content-icon-container {
+    position: sticky;
+    top: 1rem;
+    z-index: 20;
+    flex-direction: column;
+    margin: 1.25rem -2.9rem 0 0;
+}
+
+.content-icon-container .theme-toggle,
+.content-icon-container .toc-content-icon {
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 2.3rem;
+    height: 2.3rem;
+    padding: 0;
+    color: var(--color-foreground-secondary);
+    background: color-mix(in srgb, var(--color-background-primary) 82%, transparent);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--ember-border);
+    border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.content-icon-container .theme-toggle:hover,
+.content-icon-container .toc-content-icon:hover {
+    color: var(--ember-accent);
+    border-color: var(--ember-accent);
+    box-shadow: 0 0 0 3px var(--ember-glow);
+}
+
+.content-icon-container .theme-toggle svg,
+.content-icon-container .toc-content-icon svg {
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+@media (max-width: 67em) {
+    .content-icon-container {
+        margin-right: -0.5rem;
+    }
 }
 
 /* ---------- API reference ---------- */
