@@ -1,0 +1,64 @@
+name: docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Deploying to GitHub Pages needs these; reading the code is all the build does otherwise
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push waits instead of cancelling one that is running
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build the site
+    runs-on: ubuntu-latest
+    # The same image as the tests and the development container, so the site is built with the
+    # same Python as locally
+    container: gcc:16
+    env:
+      # apt-get has no terminal in the container and would try to ask questions
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Doxygen and Sphinx
+        run: |
+          # The Debian package of Doxygen is too old to read C++ modules
+          curl -fsSL --retry 5 --retry-delay 5 \
+            https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz \
+            | tar -xz --strip-components=2 -C /usr/local/bin doxygen-1.18.0/bin/doxygen
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv
+          python3 -m venv /opt/docs
+          /opt/docs/bin/pip install --no-cache-dir -r docker/docs-requirements.txt
+          echo /opt/docs/bin >> "$GITHUB_PATH"
+
+      - name: Build the site
+        run: docs/site/build.sh build/docs
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/docs/html
+
+  deploy:
+    name: publish on GitHub Pages
+    # Pull requests only check that the site builds
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
