@@ -8,10 +8,14 @@ target_sources(ember_common
             math.cppm
             handle.cppm
             reflect.cppm
+            json.cppm
+    PRIVATE
+        src/json.cpp
 )
 
 ember_enable_warnings(ember_common)
 
 ember_add_tests(common
+    tests/json_test.cpp
     tests/reflect_test.cpp
 )

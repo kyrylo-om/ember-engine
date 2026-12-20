@@ -5,7 +5,7 @@ module with its own interfaces, implementation and tests.
 
 ```text
 engine/
-├── common/          shared types, events, reflection helpers (interface-only)
+├── common/          shared types, events, reflection helpers, JSON
 ├── ecs/             entities, all engine components, views, resources, commands
 ├── core/            application, main loop, time, scheduler, event bus, logging
 ├── services/        modules that own resources and are called by other code
