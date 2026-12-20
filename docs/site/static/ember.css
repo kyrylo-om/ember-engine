@@ -40,9 +40,9 @@ html {
 
 /* ---------- Layout ----------
 
-   Furo centers a 46em column between the sidebar and "On this page". The column is a little
-   wider here, so code fits, and on pages without "On this page" it takes that space too,
-   instead of leaving it empty. */
+   The sidebar stands at the left edge of the window and "On this page" at the right edge.
+   The column between them is centered in the space that is left. It is wider than Furo's, so
+   code fits, and on pages without "On this page" it takes that space too. */
 
 .sidebar-container {
     width: 16em;
@@ -50,7 +50,7 @@ html {
 
 .sidebar-drawer {
     min-width: 16em;
-    width: calc(50% - 26em);
+    width: 16em;
 }
 
 /* The widths include the padding, so a column never grows past the screen */
@@ -58,6 +58,7 @@ html {
     box-sizing: border-box;
     width: 59em;
     max-width: 100%;
+    margin: 0 auto;
     padding: 0 3.5em;
 }
 
@@ -77,14 +78,9 @@ html {
 }
 
 @media (max-width: 82em) {
-    .sidebar-drawer {
-        width: calc(50% - 18em);
-    }
-
     .page:has(.toc-drawer.no-toc) .content {
         width: 59em;
     }
-
 }
 
 @media (max-width: 67em) {
@@ -454,19 +450,10 @@ article pre.mermaid .labelBkg {
 
 /* ---------- Sidebar ---------- */
 
-/* A faint glow of the flame at the top of the sidebar. It spreads past the left edge of the
-   sidebar column into the margin of wide screens, instead of being cut off there. */
-.sidebar-sticky::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: -14rem;
-    z-index: -1;
-    width: 30rem;
-    height: 14rem;
-    background: radial-gradient(ellipse 14rem 9rem at 16.5rem 2.5rem, var(--ember-glow),
+/* A faint glow of the flame at the top of the sidebar */
+.sidebar-sticky {
+    background: radial-gradient(ellipse 14rem 9rem at 2.5rem 2.5rem, var(--ember-glow),
         transparent);
-    pointer-events: none;
 }
 
 .ember-brand {
@@ -692,18 +679,6 @@ article pre.mermaid .labelBkg {
 .toc-drawer {
     background: var(--color-sidebar-background);
     border-left: 1px solid var(--color-sidebar-background-border);
-}
-
-/* On wide screens the panel reaches the right edge of the window, as the sidebar reaches the
-   left edge, and its entries keep their width */
-@media (min-width: 82em) {
-    .toc-drawer {
-        flex-grow: 1;
-    }
-
-    .toc-sticky {
-        max-width: 14em;
-    }
 }
 
 .toc-sticky {
