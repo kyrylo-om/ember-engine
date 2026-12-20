@@ -33,6 +33,17 @@ export namespace ember::assets
 /// @return The document, ending with a line break.
 [[nodiscard]] std::string save_scene(const ecs::World& world);
 
+/// Converts some entities of a world to a scene document, for example the level without the
+/// effects a game creates while it runs.
+///
+/// Writes the same document as `save_scene(world)`, with only the given entities.
+/// @param world World with the entities.
+/// @param entities Entities to save, in the order they are written. Entities that are not
+/// alive or have no registered components are left out.
+/// @return The document, ending with a line break.
+[[nodiscard]] std::string save_scene(const ecs::World& world,
+                                     std::span<const ecs::Entity> entities);
+
 /// Creates the entities of a scene document in a world.
 ///
 /// Reads documents written by `save_scene`. Members missing in a component keep their default

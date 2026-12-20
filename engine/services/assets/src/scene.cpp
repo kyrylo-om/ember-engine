@@ -88,13 +88,18 @@ std::string entity_path(std::size_t index)
 
 std::string save_scene(const ecs::World& world)
 {
+    return save_scene(world, world.entities());
+}
+
+std::string save_scene(const ecs::World& world, std::span<const ecs::Entity> entities_to_save)
+{
     const ecs::ComponentRegistry engine_components{};
     const auto* registry = world.try_resource<ecs::ComponentRegistry>();
     const ecs::ComponentRegistry& components = registry != nullptr ? *registry : engine_components;
     const ManagerNames names{world.try_resource<AssetManager>(), nullptr};
 
     Json::Array entities{};
-    for (const ecs::Entity entity : world.entities())
+    for (const ecs::Entity entity : entities_to_save)
     {
         Json::Object members{};
         for (const ecs::ComponentInfo& component : components.components())

@@ -104,6 +104,28 @@ TEST_CASE("a saved scene loads as the same entities")
     CHECK(save_scene(target) == scene);
 }
 
+TEST_CASE("a scene can be saved with only some of the entities")
+{
+    World world{};
+    std::vector<Entity> entities{};
+    for (const std::string_view name : {"a", "b", "c"})
+    {
+        entities.push_back(world.create());
+        world.add<Name>(entities.back(), {std::string{name}});
+    }
+    const Entity destroyed = world.create();
+    world.add<Name>(destroyed, {"gone"});
+    world.destroy(destroyed);
+
+    const std::string scene = save_scene(world, std::vector{entities[2], entities[0], destroyed});
+
+    World target{};
+    const std::vector<Entity> loaded = load(target, scene);
+    REQUIRE(loaded.size() == 2);
+    CHECK(target.get<Name>(loaded[0]).value == "c");
+    CHECK(target.get<Name>(loaded[1]).value == "a");
+}
+
 TEST_CASE("a scene written by hand only needs the values that differ")
 {
     World world{};
