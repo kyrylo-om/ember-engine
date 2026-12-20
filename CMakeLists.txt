@@ -18,7 +18,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 project(ember
-    VERSION 0.1.0
+    VERSION 1.0.0
     DESCRIPTION "Minimalistic 2D game framework for modern C++"
     LANGUAGES CXX
 )
