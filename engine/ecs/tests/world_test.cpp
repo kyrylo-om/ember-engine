@@ -132,6 +132,23 @@ TEST_CASE("a reused index gets a new generation")
     CHECK_FALSE(world.is_alive(old_entity));
 }
 
+TEST_CASE("entities lists the live entities in order of their index")
+{
+    World world{};
+    CHECK(world.entities().empty());
+
+    const Entity first = world.create();
+    const Entity second = world.create();
+    const Entity third = world.create();
+    world.destroy(second);
+    const Entity reused = world.create();
+    const Entity reserved = world.commands().create();
+
+    CHECK(world.entities() == std::vector<Entity>{first, reused, third});
+    world.apply_commands();
+    CHECK(world.entities() == std::vector<Entity>{first, reused, third, reserved});
+}
+
 TEST_CASE("an added component can be read and changed")
 {
     World world;

@@ -42,6 +42,10 @@ public:
     /// for the null entity and for stale entities.
     bool is_alive(Entity entity) const;
 
+    /// Returns all live entities, in order of their index.
+    /// @note Takes time proportional to the highest number of entities the world has had.
+    std::vector<Entity> entities() const;
+
     /// Adds a component to an entity, replacing the component it already has.
     /// @tparam T Type of the component.
     /// @param entity Live entity that gets the component.

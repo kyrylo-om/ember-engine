@@ -177,3 +177,98 @@ TEST_CASE("an entity without the component has no fields")
     CHECK(registry.find("Enemy")->fields(world, entity).empty());
     CHECK(registry.find("Marker")->fields(world, entity).empty());
 }
+
+TEST_CASE("components are converted to JSON and back")
+{
+    ComponentRegistry registry{};
+    registry.register_component<Enemy>();
+    World world{};
+    const Entity source = world.create();
+    world.add<Enemy>(source, {.kind = "slime", .health = 3, .mood = Mood::Angry});
+    const ComponentInfo& enemy = *registry.find("Enemy");
+
+    const ember::Json json = enemy.to_json(world, source, nullptr);
+    CHECK(json.dump(0) == R"({"kind": "slime", "health": 3, "is_boss": false, "mood": "Angry", )"
+                          R"("target": {"x": 0, "y": 0}})");
+
+    const Entity copy = world.create();
+    REQUIRE(enemy.from_json(world, copy, json, nullptr).has_value());
+    const Enemy& read = world.get<Enemy>(copy);
+    CHECK(read.kind == "slime");
+    CHECK(read.health == 3);
+    CHECK(read.mood == Mood::Angry);
+}
+
+TEST_CASE("an entity without the component is converted to null")
+{
+    const ComponentRegistry registry{};
+    World world{};
+    const Entity entity = world.create();
+
+    CHECK(registry.find("Transform")->to_json(world, entity, nullptr).is_null());
+}
+
+TEST_CASE("reading a component replaces the one the entity has")
+{
+    const ComponentRegistry registry{};
+    World world{};
+    const Entity entity = world.create();
+    world.add<ember::ecs::Transform>(entity, {.position = {1.0f, 2.0f}, .rotation = 0.5f});
+
+    const std::expected<ember::Json, ember::JsonError> json =
+        ember::Json::parse(R"({"position": {"x": 5, "y": 6}})");
+    REQUIRE(json.has_value());
+    REQUIRE(registry.find("Transform")->from_json(world, entity, *json, nullptr).has_value());
+
+    const auto& transform = world.get<ember::ecs::Transform>(entity);
+    CHECK(transform.position == ember::Vec2{5.0f, 6.0f});
+    CHECK(transform.rotation == 0.0f);
+}
+
+TEST_CASE("a component that cannot be read leaves the entity unchanged")
+{
+    const ComponentRegistry registry{};
+    World world{};
+    const Entity entity = world.create();
+
+    const std::expected<ember::Json, ember::JsonError> json =
+        ember::Json::parse(R"({"type": "Floating"})");
+    REQUIRE(json.has_value());
+    const std::expected<void, ember::JsonError> result =
+        registry.find("RigidBody")->from_json(world, entity, *json, nullptr);
+
+    REQUIRE_FALSE(result.has_value());
+    CHECK(result.error().path == "type");
+    CHECK_FALSE(world.has<ember::ecs::RigidBody>(entity));
+}
+
+TEST_CASE("every engine component is converted to JSON and back")
+{
+    const ComponentRegistry registry{};
+    World world{};
+    const Entity source = world.create();
+    world.add<ember::ecs::Name>(source, {"player"});
+    world.add<ember::ecs::Transform>(source, {.position = {1.5f, -2.0f}, .rotation = 0.25f});
+    world.add<ember::ecs::Velocity>(source, {.value = {3.0f, 0.0f}, .angular = 1.0f});
+    world.add<ember::ecs::RigidBody>(source, {.type = ember::ecs::BodyType::Kinematic});
+    world.add<ember::ecs::Collider>(
+        source, {.shape = ember::ecs::ColliderShape::Circle, .radius = 8.0f, .mask = 0xFFFF'FFFFu});
+    world.add<ember::ecs::Sprite>(source, {.source = {{0, 0}, {16, 16}}, .layer = -2});
+    world.add<ember::ecs::Camera>(source, {.zoom = 2.0f});
+    world.add<ember::ecs::Emitter>(
+        source, {.lifetime = std::chrono::duration<float>{0.3f}, .start_color = ember::Color::red});
+
+    const Entity copy = world.create();
+    for (const ComponentInfo& component : registry.components())
+    {
+        const ember::Json json = component.to_json(world, source, nullptr);
+        INFO(component.name << ": " << json.dump(0));
+        const std::expected<ember::Json, ember::JsonError> parsed = ember::Json::parse(json.dump());
+        REQUIRE(parsed.has_value());
+        REQUIRE(component.from_json(world, copy, *parsed, nullptr).has_value());
+        CHECK(component.to_json(world, copy, nullptr) == json);
+    }
+    CHECK(world.get<ember::ecs::Collider>(copy) == world.get<ember::ecs::Collider>(source));
+    CHECK(world.get<ember::ecs::Emitter>(copy).lifetime ==
+          world.get<ember::ecs::Emitter>(source).lifetime);
+}

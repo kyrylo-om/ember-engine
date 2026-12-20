@@ -56,6 +56,19 @@ bool World::is_alive(Entity entity) const
            m_generations[entity.index] == entity.generation && m_is_alive[entity.index];
 }
 
+std::vector<Entity> World::entities() const
+{
+    std::vector<Entity> entities{};
+    for (std::uint32_t index = 0; index < m_is_alive.size(); ++index)
+    {
+        if (m_is_alive[index])
+        {
+            entities.push_back({.index = index, .generation = m_generations[index]});
+        }
+    }
+    return entities;
+}
+
 Commands& World::commands()
 {
     return m_commands;

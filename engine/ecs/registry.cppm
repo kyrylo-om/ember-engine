@@ -68,8 +68,6 @@ struct ComponentField
 /// scene loading and saving, and the debug inspector.
 struct ComponentInfo
 {
-    // TODO: add to_json and from_json once ember.common exports ember::json
-
     /// Name of the component type without namespaces, for example "Transform".
     std::string_view name{};
     /// Returns true if the entity is alive and has a component of this type.
@@ -77,6 +75,14 @@ struct ComponentInfo
     /// Returns every field of the entity's component of this type, in declaration order;
     /// empty if the entity has no such component.
     std::vector<ComponentField> (*fields)(const World& world, Entity entity) = nullptr;
+    /// Converts the entity's component of this type to JSON, as `ember::to_json` does; null if
+    /// the entity has no such component. Handles are written by the names `names` gives them.
+    Json (*to_json)(const World& world, Entity entity, const AssetNames* names) = nullptr;
+    /// Reads a component of this type from JSON, as `ember::from_json` does, and adds it to
+    /// the entity, replacing the component it already has. Handles are loaded through `names`.
+    /// On error the entity is left unchanged.
+    std::expected<void, JsonError> (*from_json)(World& world, Entity entity, const Json& json,
+                                                AssetNames* names) = nullptr;
 };
 
 /// Stores a `ComponentInfo` for every registered component type. Stored as a world resource.
@@ -88,7 +94,8 @@ public:
     ComponentRegistry();
 
     /// Registers a component type. Registering a type again does nothing.
-    /// @tparam T Type of the component; an aggregate, as all components are.
+    /// @tparam T Type of the component; an aggregate, as all components are, whose fields
+    /// `ember::to_json` supports.
     /// @note Types are told apart by their name without namespaces, so two component types
     /// must not have the same name.
     template <typename T>
@@ -134,6 +141,23 @@ void ComponentRegistry::register_component()
                                });
             }
             return fields;
+        },
+        .to_json =
+            [](const World& world, Entity entity, const AssetNames* names)
+        {
+            const T* component = world.try_get<T>(entity);
+            return component == nullptr ? Json{} : ember::to_json(*component, names);
+        },
+        .from_json = [](World& world, Entity entity, const Json& json,
+                        AssetNames* names) -> std::expected<void, JsonError>
+        {
+            std::expected<T, JsonError> component = ember::from_json<T>(json, names);
+            if (!component)
+            {
+                return std::unexpected{std::move(component.error())};
+            }
+            world.add<T>(entity, std::move(*component));
+            return {};
         },
     });
 }
