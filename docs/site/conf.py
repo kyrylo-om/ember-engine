@@ -330,15 +330,20 @@ def has_doc_comment(element):
 
 
 def location(element):
-    """Returns the name of the file an element is declared in, without the folder, and the
-    line."""
+    """Returns the file an element is declared in, relative to engine/ as STRIP_FROM_PATH in
+    the Doxyfile gives it, and the line."""
     found = element.find("location")
-    return Path(found.get("file")).name, int(found.get("line", 0))
+    return found.get("file"), int(found.get("line", 0))
+
+
+def engine_path(path):
+    """Returns the path of an interface file relative to engine/, as Doxygen names it."""
+    return path.relative_to(root / "engine").as_posix()
 
 
 def read_declarations(xml_folder):
     """Returns the documented declarations of every interface file, in the order they appear
-    in it: {file name: [(line, directive, argument)]}.
+    in it: {path relative to engine/: [(line, directive, argument)]}.
 
     Namespaces, private members and declarations without a doc comment are left out, so the
     API pages show only the public API. Members are shown by the directive of their class,
@@ -393,13 +398,8 @@ def read_declarations(xml_folder):
 
 def file_section(path, level, declarations):
     """Returns the heading of an interface file and the directives of its declarations."""
-    # Doxygen identifies the files by their name without the folder, so the names of all
-    # interface files must differ
-    same_name = [p for p in (root / "engine").glob(f"**/{path.name}") if "tests" not in p.parts]
-    if len(same_name) != 1:
-        raise RuntimeError(f"several interface files are called {path.name}")
     lines = [f"{'#' * level} {module_name(path.read_text())}\n"]
-    for _, directive, argument in declarations[path.name]:
+    for _, directive, argument in declarations[engine_path(path)]:
         is_class = directive in ("doxygenclass", "doxygenstruct", "doxygenunion")
         options = ":members:\n" if is_class else ""
         lines.append(f"```{{{directive}}} {argument}\n{options}```\n")
@@ -423,7 +423,7 @@ def module_page(name, folder, declarations):
         ":::\n",
     ]
     files = [primary] + sorted(p for p in folder.glob("*.cppm") if p != primary)
-    lines += [file_section(p, 2, declarations) for p in files if declarations[p.name]]
+    lines += [file_section(p, 2, declarations) for p in files if declarations[engine_path(p)]]
     for subfolder in sorted(p for p in folder.iterdir() if p.is_dir()):
         aggregate = subfolder / f"{subfolder.name}.cppm"
         if not aggregate.exists():
@@ -431,7 +431,7 @@ def module_page(name, folder, declarations):
         lines.append(f"## {subfolder.name.capitalize()}\n")
         lines.append(leading_comment(aggregate.read_text()) + "\n")
         files = sorted(p for p in subfolder.glob("*.cppm") if p != aggregate)
-        lines += [file_section(p, 3, declarations) for p in files if declarations[p.name]]
+        lines += [file_section(p, 3, declarations) for p in files if declarations[engine_path(p)]]
     return "\n".join(lines)
 
 
