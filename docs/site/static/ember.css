@@ -23,19 +23,14 @@ body[data-theme="light"] {
     color-scheme: light;
 }
 
-/* The scrollbar of the page is thin and takes the colors of the panels, so the line along the
-   top that shows how far the page is read seems to run into it. The colors are written out,
-   because the theme variables are set on the body, below the html element that scrolls. */
+/* The native scrollbar of the page is hidden: static/ember.js draws a thin handle over the
+   edge of the page instead, so the line along the top can reach the edge of the window */
 html {
-    scrollbar-width: thin;
+    scrollbar-width: none;
 }
 
-:root:has(> body[data-theme="dark"]) {
-    scrollbar-color: #5c3e94 #1a1328;
-}
-
-:root:has(> body[data-theme="light"]) {
-    scrollbar-color: #c9bddb #f4eff9;
+html::-webkit-scrollbar {
+    display: none;
 }
 
 /* ---------- Layout ----------
@@ -53,13 +48,20 @@ html {
     width: 16em;
 }
 
-/* The widths include the padding, so a column never grows past the screen */
+/* The widths include the padding, so a column never grows past the screen. The buttons that
+   follow the page have a column of their own at the right, so the text is as far from them as
+   from the sidebar. */
+.main {
+    --ember-gutter: 3.5em;
+    --ember-buttons: 3.15rem;
+}
+
 .content {
     box-sizing: border-box;
-    width: 59em;
+    width: calc(59em + var(--ember-buttons));
     max-width: 100%;
     margin: 0 auto;
-    padding: 0 3.5em;
+    padding: 0 calc(var(--ember-gutter) + var(--ember-buttons)) 0 var(--ember-gutter);
 }
 
 .toc-drawer {
@@ -74,26 +76,38 @@ html {
 }
 
 .page:has(.toc-drawer.no-toc) .content {
-    width: 74em;
+    width: calc(74em + var(--ember-buttons));
+}
+
+/* Where there is room, an empty space as wide as the column of the buttons stands left of the
+   text, so the text itself is centered. It gives way first when the room runs out. */
+.main::before {
+    content: "";
+    flex: 0 1000 var(--ember-buttons);
 }
 
 @media (max-width: 82em) {
     .page:has(.toc-drawer.no-toc) .content {
-        width: 59em;
+        width: calc(59em + var(--ember-buttons));
     }
 }
 
 @media (max-width: 67em) {
-    .content {
-        padding: 0 1.25em;
+    .main {
+        --ember-gutter: 1.25em;
     }
 }
 
-/* On small screens the sidebar slides in from the left; hidden, it must be out of view */
+/* On small screens the sidebar slides in from the left; hidden, it must be out of view. The
+   buttons move to the header, so the column needs no room for them. */
 @media (max-width: 63em) {
     .sidebar-drawer {
         left: -16em;
         width: 16em;
+    }
+
+    .main {
+        --ember-buttons: 0rem;
     }
 }
 
@@ -912,8 +926,39 @@ footer {
     pointer-events: none;
 }
 
+/* The handle that replaces the scrollbar of the page. Its area that takes the pointer is
+   wider than the handle, so it is easy to grab. */
+.ember-scrollbar {
+    position: fixed;
+    top: 0;
+    right: 3px;
+    z-index: 99;
+    width: 6px;
+    background: color-mix(in srgb, var(--color-foreground-muted) 45%, transparent);
+    border-radius: 999px;
+    touch-action: none;
+    transition: width 0.15s ease, background-color 0.15s ease;
+}
+
+.ember-scrollbar::before {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+}
+
+.ember-scrollbar:hover,
+.ember-scrollbar-dragged {
+    width: 9px;
+    background: color-mix(in srgb, var(--ember-accent) 75%, transparent);
+}
+
+.ember-scrollbar[hidden] {
+    display: none;
+}
+
 @media print {
-    .ember-progress {
+    .ember-progress,
+    .ember-scrollbar {
         display: none;
     }
 }
@@ -1150,13 +1195,14 @@ dialog.ember-search::backdrop {
 }
 
 /* The theme button, and "On this page" on narrower screens, follow the page as it scrolls.
-   They stand in the margin to the right of the text, one under the other. */
+   They stand one under the other in their column at the right of the text, as far from the
+   text as the sidebar is. */
 .content-icon-container {
     position: sticky;
     top: 1rem;
     z-index: 20;
     flex-direction: column;
-    margin: 1.25rem -2.9rem 0 0;
+    margin: 1.25rem calc(-1 * (var(--ember-gutter) + 2.3rem)) 0 0;
 }
 
 .content-icon-container .theme-toggle,
@@ -1190,10 +1236,11 @@ dialog.ember-search::backdrop {
     height: 1.15rem;
 }
 
-@media (max-width: 67em) {
-    .content-icon-container {
-        margin-right: -0.5rem;
-    }
+/* Furo puts the icon of "On this page" in a larger box at its top left, off the center */
+.content-icon-container .toc-content-icon .icon {
+    display: flex;
+    width: auto;
+    height: auto;
 }
 
 /* ---------- API reference ---------- */

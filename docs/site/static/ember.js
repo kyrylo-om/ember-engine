@@ -482,23 +482,34 @@
         }
     });
 
-    // ---------- Reading progress ----------
+    // ---------- Reading progress and scrollbar ----------
 
-    // A line along the top of the window grows as the page is scrolled to its end
+    // A line along the top of the window grows as the page is scrolled to its end. A native
+    // scrollbar stands beside the page, where nothing can be drawn, so it would end the line
+    // short of the edge of the window. The page has a thin handle of its own instead, drawn over
+    // the edge of the page; it shows that the page scrolls and can be dragged.
     document.addEventListener("DOMContentLoaded", () => {
+        const page = document.documentElement;
         const bar = document.createElement("div");
         bar.className = "ember-progress";
         bar.setAttribute("aria-hidden", "true");
-        document.body.prepend(bar);
+        const handle = document.createElement("div");
+        handle.className = "ember-scrollbar";
+        handle.setAttribute("aria-hidden", "true");
+        document.body.prepend(bar, handle);
 
         let pending = false;
         const update = () => {
             pending = false;
-            // With zoom the end of the page can be a fraction of a pixel away, which is the end
-            const page = document.documentElement;
             const range = page.scrollHeight - page.clientHeight;
+            // With zoom the end of the page can be a fraction of a pixel away, which is the end
             const read = range > 1 ? Math.min(window.scrollY / (range - 1), 1) : 0;
             bar.style.transform = `scaleX(${read})`;
+
+            handle.hidden = range <= 1;
+            const length = Math.max(page.clientHeight ** 2 / page.scrollHeight, 40);
+            handle.style.height = `${length}px`;
+            handle.style.transform = `translateY(${read * (page.clientHeight - length)}px)`;
         };
         const schedule = () => {
             if (!pending) {
@@ -508,6 +519,28 @@
         };
         window.addEventListener("scroll", schedule, {passive: true});
         window.addEventListener("resize", schedule);
+        new ResizeObserver(schedule).observe(document.body);
         update();
+
+        // Dragging the handle moves the page as far as the handle moves along its track
+        handle.addEventListener("pointerdown", (event) => {
+            event.preventDefault();
+            handle.setPointerCapture(event.pointerId);
+            handle.classList.add("ember-scrollbar-dragged");
+            const start = {y: event.clientY, scroll: window.scrollY};
+            const pagePerPixel = (page.scrollHeight - page.clientHeight)
+                / (page.clientHeight - handle.offsetHeight);
+            const move = (moved) => {
+                const top = start.scroll + (moved.clientY - start.y) * pagePerPixel;
+                window.scrollTo({top, behavior: "instant"});
+            };
+            const stop = () => {
+                handle.classList.remove("ember-scrollbar-dragged");
+                handle.removeEventListener("pointermove", move);
+            };
+            handle.addEventListener("pointermove", move);
+            handle.addEventListener("pointerup", stop, {once: true});
+            handle.addEventListener("pointercancel", stop, {once: true});
+        });
     });
 })();
