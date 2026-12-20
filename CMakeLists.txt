@@ -37,6 +37,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(compiler_warnings)
 include(catch2)
 include(raylib)
+include(imgui)
 include(box2d)
 include(stdexec)
 

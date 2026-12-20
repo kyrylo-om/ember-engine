@@ -17,11 +17,14 @@ struct LogLine
     std::string message{};
 };
 
-/// State of the in-game debug overlay: whether it is shown, the statistics, the last log
-/// messages and the entity selected in the inspector.
+/// State of the debug overlay: whether it is shown, the statistics, the last log messages and
+/// the entity selected in the inspector.
 ///
-/// The overlay shows the frame time, the statistics, the log with a console input line and
-/// the inspector. The debug plugin draws it in `Stage::Render` while it is visible.
+/// The overlay has two parts. The game window shows only the frame rate, so the game stays
+/// visible. A separate window holds the panels: the entities, the inspector, the statistics
+/// and the log with a console input line. Its panels can be rearranged or dragged out into
+/// windows of their own. Closing the window hides the overlay. The debug plugin draws the
+/// overlay in `Stage::Render`.
 class DebugOverlay
 {
 public:
@@ -68,19 +71,26 @@ public:
     /// @param entity Entity to show; the null entity clears the selection.
     void select(ecs::Entity entity);
 
-    /// Returns the factor that the text, rows and panels of the overlay are scaled by.
+    /// Returns true if the outlines of the colliders are drawn while the overlay is shown.
+    bool are_colliders_outlined() const;
+
+    /// Turns the outlines of the colliders on or off.
+    void set_colliders_outlined(bool are_outlined);
+
+    /// Returns the factor that the text and controls of the overlay are scaled by.
     float ui_scale() const;
 
-    /// Sets the factor that the text, rows and panels of the overlay are scaled by, for
-    /// example 2 on a high-resolution screen. Integer factors keep the built-in font sharp.
+    /// Sets the factor that the text and controls of the overlay are scaled by, on top of the
+    /// scale of the monitor.
     /// @param scale Factor greater than zero; other values are ignored.
     void set_ui_scale(float scale);
 
-    /// Returns true while the console input line takes the typed text. Keys that show or hide
-    /// the overlay must not act then.
+    /// Returns true while the console input line or a filter takes the typed text. Keys that
+    /// control the game or show and hide the overlay must not act then.
     bool is_console_focused() const;
 
-    /// Draws the overlay if it is visible. The debug plugin calls it in `Stage::Render`.
+    /// Draws the overlay if it is visible and closes its windows if it is not. The debug plugin
+    /// calls it in `Stage::Render` every frame.
     /// @param frame_time Length of the current frame.
     /// @param entities Entities listed by the inspector. Clicking one selects it.
     /// @return The line confirmed in the console input in this frame, if there is one.

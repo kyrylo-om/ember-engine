@@ -143,6 +143,7 @@ void DebugPlugin::build(core::Application& app) const
     DebugOverlay overlay{settings.max_log_lines};
     overlay.set_visible(settings.is_visible);
     overlay.set_ui_scale(settings.ui_scale);
+    overlay.set_colliders_outlined(settings.are_colliders_outlined);
     world.insert_resource(std::move(overlay));
 
     app.add_system(core::Stage::PreUpdate, "debug.update",
@@ -156,26 +157,27 @@ void DebugPlugin::build(core::Application& app) const
                        }
                        systems_world.resource<Console>().run_pending(systems_world);
                    });
-    app.add_system(
-        core::Stage::Render, "debug.draw_overlay",
-        [are_colliders_outlined = settings.are_colliders_outlined](ecs::World& systems_world)
-        {
-            auto& debug_overlay = systems_world.resource<DebugOverlay>();
-            if (!debug_overlay.is_visible())
-            {
-                return;
-            }
-            if (are_colliders_outlined)
-            {
-                draw_collider_outlines(systems_world, systems_world.resource<platform::Graphics>());
-            }
-            const std::vector<EntitySummary> entities = summarize_named_entities(systems_world);
-            const core::Seconds frame_time = systems_world.resource<core::Time>().delta;
-            if (std::optional<std::string> line = debug_overlay.draw(frame_time, entities))
-            {
-                systems_world.resource<Console>().submit(std::move(*line));
-            }
-        });
+    app.add_system(core::Stage::Render, "debug.draw_overlay",
+                   [](ecs::World& systems_world)
+                   {
+                       auto& debug_overlay = systems_world.resource<DebugOverlay>();
+                       std::vector<EntitySummary> entities{};
+                       if (debug_overlay.is_visible())
+                       {
+                           if (debug_overlay.are_colliders_outlined())
+                           {
+                               draw_collider_outlines(systems_world,
+                                                      systems_world.resource<platform::Graphics>());
+                           }
+                           entities = summarize_named_entities(systems_world);
+                       }
+                       const core::Seconds frame_time = systems_world.resource<core::Time>().delta;
+                       if (std::optional<std::string> line =
+                               debug_overlay.draw(frame_time, entities))
+                       {
+                           systems_world.resource<Console>().submit(std::move(*line));
+                       }
+                   });
 }
 
 } // namespace ember::debug

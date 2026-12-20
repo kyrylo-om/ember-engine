@@ -11,7 +11,7 @@ engine/
 ├── services/        modules that own resources and are called by other code
 │   ├── platform/    window, drawing, audio, input; wraps Raylib for the engine
 │   ├── assets/      embedded asset catalog, asset manager, scenes
-│   └── debug/       debug overlay, console, inspector
+│   └── debug/       debug window, console, inspector
 └── systems/         modules that run every frame over components
     ├── physics/     rigid bodies, collision detection and response
     ├── particles/   particle emitters simulated with SIMD
@@ -35,8 +35,8 @@ A module also depends on everything its dependencies depend on.
   services and systems, then games.
 - Services and systems do not depend on each other, except on `platform` for drawing,
   audio and GPU resources.
-- Only `platform` uses Raylib. The one exception is `debug`, whose overlay is drawn with
-  raygui, a GUI library built on Raylib; it uses them only in its sources.
+- Only `platform` uses Raylib. The one exception is `debug`, which draws its tools with Dear
+  ImGui into the game window and into windows of their own; it uses them only in its sources.
 - Raylib types never appear in exported declarations.
 - Only `physics` uses Box2D, and only in its sources; Box2D types never appear in exported
   declarations.

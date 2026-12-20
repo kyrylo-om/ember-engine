@@ -49,4 +49,11 @@ std::vector<ecs::Entity> find_entities(const ecs::World& world, std::string_view
 /// @return The summary, or `std::nullopt` if the entity is not alive.
 [[nodiscard]] std::optional<EntitySummary> inspect(const ecs::World& world, ecs::Entity entity);
 
+/// Writes the value of a field for reading while it changes. Numbers get a fixed number of
+/// decimals, so that their length stays the same; tiny numbers get more, so that they do not
+/// look like zero. Other values are written as they are.
+/// @param field Field to write.
+/// @return The text, for example "480.00" or "1.50s".
+std::string format_value(const ecs::ComponentField& field);
+
 } // namespace ember::debug

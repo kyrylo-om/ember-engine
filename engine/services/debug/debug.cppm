@@ -1,4 +1,4 @@
-// Development tools: the in-game overlay, the console and the entity inspector.
+// Development tools: the debug window, the console and the entity inspector.
 export module ember.debug;
 
 export import :collider_outlines;
@@ -16,7 +16,7 @@ export namespace ember::debug
 /// Settings of the debug plugin.
 struct DebugSettings
 {
-    /// Key that shows and hides the overlay.
+    /// Key that shows and hides the overlay. It works while the game window has the focus.
     platform::Key toggle_key = platform::Key::Grave;
     /// Whether the overlay is shown from the start.
     bool is_visible = false;
@@ -26,8 +26,8 @@ struct DebugSettings
     std::size_t max_log_lines = 200;
     /// Whether the outlines of all colliders are drawn while the overlay is shown.
     bool are_colliders_outlined = true;
-    /// Factor that the text, rows and panels of the overlay are scaled by, for example 2 on
-    /// a high-resolution screen. Integer factors keep the built-in font sharp.
+    /// Factor that the text and controls of the overlay are scaled by, on top of the scale of
+    /// the monitor.
     float ui_scale = 1.0f;
 };
 
@@ -46,8 +46,8 @@ struct DebugSettings
 /// Its systems:
 /// - `Stage::PreUpdate`: show or hide the overlay with `DebugSettings::toggle_key` and run
 ///   the queued console commands;
-/// - `Stage::Render`: while the overlay is visible, draw the outlines of the colliders if
-///   `DebugSettings::are_colliders_outlined` is set, then the overlay.
+/// - `Stage::Render`: draw the overlay, and before it the outlines of the colliders while they
+///   are enabled.
 ///
 /// The plugin must be added after the platform plugin, and after all plugins that draw in
 /// `Stage::Render`, so that the overlay is drawn on top.
