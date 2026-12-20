@@ -33,6 +33,12 @@ struct DrawItem
 /// @return The sprite ready to be added to a `DrawList`.
 SpriteDraw make_sprite_draw(const ecs::Sprite& sprite, const ecs::Transform& transform);
 
+/// Returns a shape moved to another place.
+/// @param shape The shape.
+/// @param offset Distance to move it by, in world units.
+/// @return The shape with every point of its geometry moved.
+Shape moved(const Shape& shape, Vec2 offset);
+
 /// Collects the sprites and shapes of a frame and draws them in layer order.
 ///
 /// Within a layer sprites come before shapes, and both keep the order they were added in.

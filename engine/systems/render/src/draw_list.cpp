@@ -61,6 +61,28 @@ struct ItemDrawer
     }
 };
 
+// Moves every point of the geometry of a shape.
+struct ShapeMover
+{
+    Vec2 offset{};
+
+    void operator()(RectShape& shape) const
+    {
+        shape.rect.position += offset;
+    }
+
+    void operator()(CircleShape& shape) const
+    {
+        shape.center += offset;
+    }
+
+    void operator()(LineShape& shape) const
+    {
+        shape.from += offset;
+        shape.to += offset;
+    }
+};
+
 } // namespace
 
 SpriteDraw make_sprite_draw(const ecs::Sprite& sprite, const ecs::Transform& transform)
@@ -73,6 +95,13 @@ SpriteDraw make_sprite_draw(const ecs::Sprite& sprite, const ecs::Transform& tra
              .tint = sprite.tint,
              .is_flipped_x = sprite.is_flipped_x,
              .is_flipped_y = sprite.is_flipped_y}};
+}
+
+Shape moved(const Shape& shape, Vec2 offset)
+{
+    Shape result = shape;
+    std::visit(ShapeMover{offset}, result.geometry);
+    return result;
 }
 
 void DrawList::add(const SpriteDraw& sprite, int layer)

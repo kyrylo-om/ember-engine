@@ -1,6 +1,7 @@
 export module ember.render:shape_queue;
 
 import ember.common;
+import ember.ecs;
 import std;
 
 export namespace ember::render
@@ -47,6 +48,8 @@ struct Shape
     /// Draw order, compared with `ecs::Sprite::layer`; shapes with a higher layer are drawn
     /// on top.
     int layer = 0;
+    /// Shift of the shape when the camera moves; by default it stays in its place in the world.
+    ecs::Parallax parallax{};
 };
 
 /// Shapes to draw in the next frame; a world resource inserted by the render plugin.

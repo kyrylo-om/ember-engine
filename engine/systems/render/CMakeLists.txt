@@ -8,12 +8,14 @@ target_sources(ember_render
             active_camera.cppm
             culling.cppm
             draw_list.cppm
+            parallax.cppm
             shape_queue.cppm
     PRIVATE
         src/active_camera.cpp
         src/culling.cpp
         src/draw_list.cpp
         src/make_view.cpp
+        src/parallax.cpp
         src/render_plugin.cpp
         src/shape_queue.cpp
 )
@@ -26,5 +28,6 @@ ember_add_tests(render
     tests/culling_test.cpp
     tests/draw_list_test.cpp
     tests/make_view_test.cpp
+    tests/parallax_test.cpp
     tests/shape_queue_test.cpp
 )

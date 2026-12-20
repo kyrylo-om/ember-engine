@@ -13,7 +13,7 @@ namespace
 {
 
 void collect_sprites(ecs::World& world, const platform::Graphics& graphics, Rect area,
-                     bool is_culling_enabled, DrawList& list)
+                     Vec2 camera_position, bool is_culling_enabled, DrawList& list)
 {
     for (const auto [entity, transform, sprite] : world.view<ecs::Transform, ecs::Sprite>())
     {
@@ -23,9 +23,14 @@ void collect_sprites(ecs::World& world, const platform::Graphics& graphics, Rect
             continue;
         }
         const Vec2 image_size = sprite.source.size == Vec2{} ? *texture_size : sprite.source.size;
-        if (!is_culling_enabled || overlaps(sprite_bounds(transform, image_size), area))
+        ecs::Transform drawn = transform;
+        if (const auto* parallax = world.try_get<ecs::Parallax>(entity))
         {
-            list.add(make_sprite_draw(sprite, transform), sprite.layer);
+            drawn.position += parallax_offset(*parallax, camera_position);
+        }
+        if (!is_culling_enabled || overlaps(sprite_bounds(drawn, image_size), area))
+        {
+            list.add(make_sprite_draw(sprite, drawn), sprite.layer);
         }
     }
 }
@@ -49,12 +54,12 @@ void RenderPlugin::build(core::Application& app) const
                        const Vec2 screen_size = systems_world.resource<platform::Window>().size();
 
                        list.clear();
-                       collect_sprites(systems_world, graphics, visible_area(view, screen_size),
-                                       systems_world.resource<RenderSettings>().is_culling_enabled,
-                                       list);
+                       collect_sprites(
+                           systems_world, graphics, visible_area(view, screen_size), view.target,
+                           systems_world.resource<RenderSettings>().is_culling_enabled, list);
                        for (const Shape& shape : shapes.shapes())
                        {
-                           list.add(shape);
+                           list.add(moved(shape, parallax_offset(shape.parallax, view.target)));
                        }
                        list.sort();
 
