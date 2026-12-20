@@ -17,7 +17,8 @@ examples are used to try out a single module during development.
 | Name          | What it shows                                                                  |
 |---------------|--------------------------------------------------------------------------------|
 | `yozakura`    | A small game on all modules: input, physics, events, render, particles, debug  |
-| `render_demo` | Render: sprites, a moving camera, culling, layers, shapes; the debug overlay   |
+| `render_demo` | Render: sprites, a moving camera, culling, layers, shapes; the debug overlay;  |
+|               | a texture, a sound and a scene loaded from embedded files through assets       |
 
 An example may have more source files than `main.cpp`; `yozakura` keeps its pictures and
 sounds, which are made in code, in two modules of their own.
@@ -29,3 +30,6 @@ the tests:
 ./run.sh                  # yozakura, release build
 ./run.sh yozakura debug   # another example or preset
 ```
+
+Without a local GCC 16, run it in the development container: `./docker.sh ./run.sh render_demo`
+(see the [README](../README.md#development-container)).
