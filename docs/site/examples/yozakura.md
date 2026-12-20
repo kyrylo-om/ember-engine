@@ -46,6 +46,7 @@ Both are C++ modules of the game, next to `main.cpp`.
 `main()` adds the plugins and about twenty small systems, each doing one thing:
 
 ```{literalinclude} ../../../examples/yozakura/main.cpp
+:caption: examples/yozakura/main.cpp
 :language: cpp
 :start-at: int main()
 ```
@@ -54,6 +55,7 @@ The debug plugin is added only when `EMBER_DEBUG` is set, which `CMakeLists.txt`
 debug build:
 
 ```{literalinclude} ../../../examples/yozakura/CMakeLists.txt
+:caption: examples/yozakura/CMakeLists.txt
 :language: cmake
 :start-at: "# The debug overlay"
 :end-at: target_compile_definitions

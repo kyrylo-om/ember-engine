@@ -21,6 +21,7 @@ examples/hello/
 core, ecs and common.
 
 ```{literalinclude} ../../../examples/hello/CMakeLists.txt
+:caption: examples/hello/CMakeLists.txt
 :language: cmake
 ```
 
@@ -33,6 +34,7 @@ Ember is made of C++ modules, so a game imports them instead of including header
 module has a namespace of the same name, such as `ember::core` for `ember.core`.
 
 ```{literalinclude} ../../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
 :language: cpp
 :start-at: import ember.common;
 :end-at: import std;
@@ -48,6 +50,7 @@ adds its own. Here `Player` marks the entity that the keys move, and `Ball` says
 it:
 
 ```{literalinclude} ../../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
 :language: cpp
 :start-at: /// Marks the entity
 :end-before: void create_player
@@ -63,6 +66,7 @@ resources. Systems in `Stage::Startup` run once, before the first frame. This on
 keys to actions and creates the player entity:
 
 ```{literalinclude} ../../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
 :language: cpp
 :start-at: void create_player
 :end-before: void steer_player
@@ -82,6 +86,7 @@ Systems in `Stage::Update` run once per frame. `steer_player` turns the keys int
 of the player:
 
 ```{literalinclude} ../../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
 :language: cpp
 :start-at: void steer_player
 :end-before: void move_entities
@@ -99,6 +104,7 @@ stops after the frame.
 the frame, so the speed does not depend on the frame rate:
 
 ```{literalinclude} ../../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
 :language: cpp
 :start-at: void move_entities
 :end-before: void draw_balls
@@ -114,6 +120,7 @@ The render plugin draws every entity with a sprite, and the shapes that systems 
 `render::ShapeQueue` in the frame. Here every `Ball` is added as a filled circle:
 
 ```{literalinclude} ../../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
 :language: cpp
 :start-at: void draw_balls
 :end-before: "} // namespace"
@@ -127,6 +134,7 @@ middle of the window.
 `main()` creates the application, adds the plugins and the systems, and runs the main loop:
 
 ```{literalinclude} ../../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
 :language: cpp
 :start-at: int main()
 ```

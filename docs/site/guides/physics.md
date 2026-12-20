@@ -15,7 +15,7 @@ default. It needs no window, so it also works in tests without the platform plug
 
 | `physics::PhysicsSettings` | Default       | Meaning                                                     |
 |----------------------------|---------------|-------------------------------------------------------------|
-| `gravity`                  | (0, 980)      | world units per second squared; y points down               |
+| `gravity`                  | `{0, 980}`    | world units per second squared; y points down               |
 | `units_per_meter`          | 100           | scale between world units and the meters of the simulation  |
 | `substep_count`            | 4             | substeps per fixed step; more make stacks and fast bodies more accurate |
 

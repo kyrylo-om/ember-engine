@@ -5,13 +5,20 @@
 import logging
 import os
 import re
+import sys
 import warnings
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 
+from sphinx import addnodes
+
 root = Path(__file__).resolve().parents[2]
 site = Path(__file__).resolve().parent
+
+# The code colors are in ember_pygments.py next to this file
+sys.path.insert(0, str(site))
+from ember_pygments import EmberCppLexer
 
 project = "Ember"
 author = "The Ember team"
@@ -58,8 +65,8 @@ html_logo = "static/logo.svg"
 html_favicon = "static/logo.svg"
 html_copy_source = False
 html_show_sourcelink = False
-pygments_style = "friendly"
-pygments_dark_style = "dracula"
+pygments_style = "ember_pygments.EmberLightStyle"
+pygments_dark_style = "ember_pygments.EmberDarkStyle"
 
 # Ember colors: orange #F25912, purple #5C3E94, dark purple #412B6B, night #211832. The dark
 # theme is the default (static/ember.js). Orange text is used only on the darkest backgrounds,
@@ -100,7 +107,7 @@ light_colors = {
     "color-toc-item-text--hover": "#211832",
     "color-toc-item-text--active": "#b8400a",
     "color-inline-code-background": "#f0e9f8",
-    "color-code-background": "#f6f2fb",
+    "color-code-background": "#f7f3fc",
     "color-code-foreground": "#211832",
     "color-highlighted-background": "#ffe3d4",
     "color-highlight-on-target": "#ffe3d4",
@@ -120,6 +127,7 @@ light_colors = {
     "ember-accent": "#f25912",
     "ember-hero-from": "#fff4ed",
     "ember-hero-to": "#f0e9f8",
+    "ember-glow": "#f2591218",
     "color-admonition-title--note": "#5c3e94",
     "color-admonition-title-background--note": "#5c3e9426",
     "color-admonition-title--tip": "#5c3e94",
@@ -165,7 +173,7 @@ dark_colors = {
     "color-toc-item-text--hover": "#ede6f5",
     "color-toc-item-text--active": "#f25912",
     "color-inline-code-background": "#2e2147",
-    "color-code-background": "#1a1328",
+    "color-code-background": "#160f22",
     "color-code-foreground": "#ede6f5",
     "color-highlighted-background": "#412b6b",
     "color-highlight-on-target": "#412b6b",
@@ -188,6 +196,7 @@ dark_colors = {
     "ember-accent": "#f25912",
     "ember-hero-from": "#2a1a30",
     "ember-hero-to": "#211832",
+    "ember-glow": "#f2591230",
     "color-admonition-title--note": "#a88be0",
     "color-admonition-title-background--note": "#5c3e944d",
     "color-admonition-title--tip": "#a88be0",
@@ -426,8 +435,28 @@ class FunctionPointerMembers(logging.Filter):
 warnings.filterwarnings("ignore", message=r'.*unexpected element "conceptparts"')
 
 
+def tidy_contents_entries(app, doctree):
+    """Keeps "On this page" short: classes, enums and free functions are listed by their names
+    without namespaces, and their members are left out, because the page shows them right
+    below. Runs before Sphinx collects the entries."""
+    for description in doctree.findall(addnodes.desc):
+        parent = description.parent
+        while parent is not None and not isinstance(parent, addnodes.desc):
+            parent = parent.parent
+        if parent is not None:
+            description["no-contents-entry"] = True
+            continue
+        for signature in description.findall(addnodes.desc_signature):
+            if signature.get("_toc_name"):
+                signature["_toc_name"] = signature["_toc_name"].split("::")[-1]
+
+
 def setup(app):
+    app.add_lexer("cpp", EmberCppLexer)
+    app.add_lexer("c++", EmberCppLexer)
     app.connect("builder-inited", generate_api_pages)
+    # Sphinx collects the entries at the default priority 500
+    app.connect("doctree-read", tidy_contents_entries, priority=400)
     # First in the list, so the warning is dropped before -W counts it as an error
     for handler in logging.getLogger("sphinx").handlers:
         handler.filters.insert(0, FunctionPointerMembers())

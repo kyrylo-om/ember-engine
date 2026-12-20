@@ -61,6 +61,7 @@ examples/render_demo/
 Every file is embedded with `#embed`, so the executable runs on its own, from any folder:
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: constexpr unsigned char checker_png[]
 :end-before: constexpr std::string_view texture_file
@@ -69,6 +70,7 @@ Every file is embedded with `#embed`, so the executable runs on its own, from an
 At startup the demo adds them to the asset catalog under their file names:
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: void add_embedded_files
 :end-before: // Settings that cannot be read
@@ -80,12 +82,14 @@ At startup the demo adds them to the asset catalog under their file names:
 that struct. Members missing in the file keep the defaults of the struct:
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: /// Settings read from settings.json
 :end-before: /// What the demo has loaded
 ```
 
 ```{literalinclude} ../../../examples/render_demo/assets/settings.json
+:caption: examples/render_demo/assets/settings.json
 :language: json
 ```
 
@@ -93,6 +97,7 @@ A file with a mistake is reported with the path of the wrong value, and the demo
 the defaults:
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: DemoSettings read_settings
 :end-before: Handle<ember::Sound> load_beep
@@ -104,6 +109,7 @@ the defaults:
 `Spin` component:
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: /// Rotates the sprite of its entity
 :end-before: /// Settings read from settings.json
@@ -129,6 +135,7 @@ Loading the scene replaces the entities of the previous one, and only if the new
 without errors:
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: void load_scene_file
 :end-before: // Fills the grid around the scene
@@ -142,6 +149,7 @@ are decoded again, which makes the handles of the old sprites stale, so the whol
 anew:
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: void reload_from_disk
 :end-before: // Saves only the entities of the scene
@@ -153,6 +161,7 @@ anew:
 file into the catalog and loads it like the scene file:
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: void quicksave
 :end-before: bool is_typing
@@ -164,6 +173,7 @@ committed.
 ### The systems
 
 ```{literalinclude} ../../../examples/render_demo/main.cpp
+:caption: examples/render_demo/main.cpp
 :language: cpp
 :start-at: int main()
 ```

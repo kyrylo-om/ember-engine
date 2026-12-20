@@ -1,54 +1,494 @@
-/* Layout details on top of the Furo theme. The colors are set in conf.py. */
+/* Layout and typography on top of the Furo theme. The colors are set in conf.py, the code
+   colors in ember_pygments.py. */
 
-/* Classes, structs and enums stand out from their members */
-dl.cpp.class > dt,
-dl.cpp.struct > dt,
-dl.cpp.enum > dt,
-dl.cpp.enum-class > dt,
-dl.cpp.concept > dt {
-    border-left: 3px solid var(--ember-accent);
+body {
+    --ember-radius: 10px;
+    --ember-border: var(--color-background-border);
+    --sidebar-caption-font-size: 0.7rem;
+    --sidebar-item-font-size: 0.92rem;
+    --sidebar-item-spacing-vertical: 0.42rem;
+    --sidebar-caption-space-above: 1.6rem;
+    --toc-font-size: 0.82rem;
+    --toc-title-font-size: 0.7rem;
+    --toc-item-spacing-vertical: 0.35rem;
+}
+
+/* ---------- Layout ----------
+
+   Furo centers a 46em column between the sidebar and "On this page". The column is a little
+   wider here, so code fits, and on pages without "On this page" it takes that space too,
+   instead of leaving it empty. */
+
+.sidebar-container {
+    width: 16em;
+}
+
+.sidebar-drawer {
+    min-width: 16em;
+    width: calc(50% - 26em);
+}
+
+.content {
+    width: 52em;
+    padding: 0 3.5em;
+}
+
+.toc-drawer {
+    width: 15em;
+}
+
+.page:has(.toc-drawer.no-toc) .content {
+    width: 67em;
+}
+
+@media (max-width: 82em) {
+    .sidebar-drawer {
+        width: calc(50% - 18em);
+    }
+
+    .page:has(.toc-drawer.no-toc) .content {
+        width: 52em;
+    }
+}
+
+@media (max-width: 67em) {
+    .content {
+        padding: 0 1.25em;
+    }
+}
+
+/* On small screens the sidebar slides in from the left; hidden, it must be out of view */
+@media (max-width: 63em) {
+    .sidebar-drawer {
+        left: -16em;
+        width: 16em;
+    }
+}
+
+article[role="main"] {
+    padding-top: 1rem;
+    padding-bottom: 3rem;
+}
+
+/* ---------- Text ---------- */
+
+article p,
+article li {
+    line-height: 1.7;
+}
+
+article li + li {
+    margin-top: 0.25rem;
+}
+
+/* Furo pulls headings out by 0.5rem and pads them back, so a linked heading is highlighted
+   with some room; the margins below keep that */
+article h1,
+article h2,
+article h3,
+article h4 {
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+}
+
+article h1 {
+    font-size: 2.2em;
+    margin: 0.5rem -0.5rem 1.25rem;
 }
 
 /* Short orange bar under the page title */
 article h1::after {
     content: "";
     display: block;
-    width: 3rem;
+    width: 2.75rem;
     height: 3px;
-    margin-top: 0.4rem;
+    margin-top: 0.6rem;
     background: var(--ember-accent);
     border-radius: 2px;
 }
 
-/* The current page in the sidebar */
+article h2 {
+    font-size: 1.55em;
+    margin: 2.5rem -0.5rem 1rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--ember-border);
+}
+
+article h3 {
+    font-size: 1.2em;
+    margin: 2.25rem -0.5rem 0.75rem;
+}
+
+article h4 {
+    font-size: 1.05em;
+    margin: 1.75rem -0.5rem 0.5rem;
+}
+
+/* Inline code: a quiet background, no frame */
+article code.literal {
+    background: var(--color-inline-code-background);
+    border: 0;
+    border-radius: 4px;
+    padding: 0.12em 0.38em;
+    font-size: 0.84em;
+}
+
+article a code.literal {
+    color: inherit;
+}
+
+/* ---------- Code blocks ---------- */
+
+article div[class^="highlight-"] {
+    margin: 1.25rem 0 1.5rem;
+}
+
+article .highlight {
+    margin: 0;
+    border: 1px solid var(--ember-border);
+    border-radius: var(--ember-radius);
+}
+
+article .highlight pre {
+    padding: 1rem 1.25rem;
+    font-size: 0.84em;
+    line-height: 1.65;
+    border-radius: var(--ember-radius);
+}
+
+/* A listing taken from a file has the name of the file above it, joined to the code */
+article .literal-block-wrapper {
+    margin: 1.25rem 0 1.5rem;
+    border: 1px solid var(--ember-border);
+    border-radius: var(--ember-radius);
+    overflow: hidden;
+}
+
+article .literal-block-wrapper .code-block-caption {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.5rem 1rem;
+    font-family: var(--font-stack--monospace);
+    font-size: 0.78em;
+    color: var(--color-foreground-secondary);
+    background: var(--color-background-secondary);
+    border-bottom: 1px solid var(--ember-border);
+    text-align: left;
+}
+
+article .literal-block-wrapper .code-block-caption::before {
+    content: "";
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--ember-accent);
+}
+
+article .literal-block-wrapper div[class^="highlight-"],
+article .literal-block-wrapper .highlight {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+}
+
+article .literal-block-wrapper .highlight pre {
+    border-radius: 0;
+}
+
+/* The copy button appears on hover, in the corner of the block */
+article .copybtn {
+    top: 0.55rem;
+    right: 0.55rem;
+}
+
+/* ---------- Tables ---------- */
+
+article .table-wrapper {
+    margin: 1.25rem 0 1.5rem;
+}
+
+article table.docutils {
+    width: 100%;
+    border: 1px solid var(--ember-border);
+    border-radius: var(--ember-radius);
+    border-collapse: separate;
+    border-spacing: 0;
+    box-shadow: none;
+    overflow: hidden;
+}
+
+article table.docutils th,
+article table.docutils td {
+    padding: 0.6rem 0.9rem;
+    text-align: left;
+    vertical-align: top;
+    border: 0;
+    border-bottom: 1px solid var(--ember-border);
+}
+
+article table.docutils tr:last-child td {
+    border-bottom: 0;
+}
+
+article table.docutils th {
+    background: var(--color-table-header-background);
+    font-size: 0.82em;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+article table.docutils td:first-child,
+article table.docutils td code.literal {
+    white-space: nowrap;
+}
+
+article table.docutils td p,
+article table.docutils th p {
+    margin: 0;
+    line-height: 1.55;
+}
+
+/* ---------- Admonitions ---------- */
+
+article .admonition {
+    border-radius: var(--ember-radius);
+    margin: 1.5rem 0;
+    font-size: 0.95em;
+    box-shadow: none;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar-brand {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 1.4rem 1.25rem 1rem;
+}
+
+.sidebar-logo-container {
+    margin: 0;
+}
+
+.sidebar-logo {
+    width: 2.1rem;
+    height: 2.1rem;
+    margin: 0;
+}
+
+.sidebar-brand-text {
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-align: left;
+}
+
+.sidebar-search-container {
+    margin: 0 1rem 0.5rem;
+    border: 1px solid var(--color-sidebar-search-border);
+    border-radius: 8px;
+}
+
+.sidebar-tree .caption,
+.sidebar-tree :not(.caption) > .caption-text {
+    color: var(--color-foreground-muted);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+}
+
+.sidebar-tree .reference {
+    width: calc(100% - 1.2rem);
+    border-radius: 6px;
+    margin: 1px 0.6rem;
+    padding-left: 0.8rem;
+}
+
+.sidebar-tree .toctree-l2 > .reference {
+    padding-left: 1.6rem;
+}
+
 .sidebar-tree .current-page > .reference {
+    font-weight: 600;
+    color: var(--color-foreground-primary);
     box-shadow: inset 3px 0 0 var(--ember-accent);
 }
 
-/* Landing page */
-.ember-hero {
-    margin: 0 0 2rem;
-    padding: 2rem 2rem 1.5rem;
-    border: 1px solid var(--color-background-border);
-    border-radius: 12px;
-    background: linear-gradient(135deg, var(--ember-hero-from), var(--ember-hero-to));
+.sidebar-tree label {
+    margin-right: 0.6rem;
 }
 
-.ember-hero p:first-child {
+/* ---------- On this page ---------- */
+
+.toc-title {
+    letter-spacing: 0.08em;
+    font-weight: 600;
+}
+
+.toc-tree {
+    line-height: 1.35;
+}
+
+/* Classes and functions are listed as plain names, like the headings */
+.toc-tree code.literal {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-family: inherit;
+    font-size: inherit;
+}
+
+/* ---------- API reference ---------- */
+
+/* A class, struct, enum or function at the top of a section */
+article dl.cpp > dt.sig {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    border-radius: 6px;
+    font-size: 0.9em;
+}
+
+article dl.cpp.class > dt,
+article dl.cpp.struct > dt,
+article dl.cpp.enum > dt,
+article dl.cpp.enum-class > dt,
+article dl.cpp.concept > dt {
+    border-left: 3px solid var(--ember-accent);
+}
+
+article dl.cpp {
+    margin-bottom: 1.75rem;
+}
+
+/* Members: lighter than their class, with a thin line instead of a box */
+article dl.cpp dl.cpp > dt.sig {
+    background: transparent;
+    border-left: 2px solid var(--ember-border);
+    border-radius: 0;
+    font-size: 0.86em;
+}
+
+article dl.cpp dl.cpp > dt.sig:hover {
+    background: var(--color-api-background);
+}
+
+article dl.cpp dl.cpp {
+    margin-bottom: 1rem;
+}
+
+article dl[class]:not(.option-list):not(.field-list):not(.footnote):not(.glossary):not(.simple) dd {
+    margin-left: 1.25rem;
+}
+
+/* "Public Functions" and the like */
+article p.rubric {
+    margin: 1.75rem 0 0.75rem;
+    padding-bottom: 0.35rem;
+    font-size: 0.72em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-foreground-muted);
+    border-bottom: 1px solid var(--ember-border);
+}
+
+/* "Parameters", "Returns" */
+article dl.field-list > dt {
+    font-size: 0.72em;
+    letter-spacing: 0.08em;
+    color: var(--color-foreground-muted);
+}
+
+article dl.field-list > dd {
+    margin-bottom: 0.75rem;
+}
+
+/* ---------- Landing page ---------- */
+
+/* Buttons of sphinx-design take their colors from these */
+body {
+    --sd-color-primary: #f25912;
+    --sd-color-primary-highlight: #ff7a3d;
+    --sd-color-primary-text: #ffffff;
+}
+
+/* Furo removes the side padding of every container, so this needs the same weight */
+article[role="main"] .ember-hero.container {
+    margin: 0 0 2.5rem;
+    padding: 2.25rem 2.5rem;
+    border: 1px solid var(--ember-border);
+    border-radius: 14px;
+    background:
+        radial-gradient(circle at 100% 0%, var(--ember-glow), transparent 55%),
+        linear-gradient(160deg, var(--ember-hero-from), var(--ember-hero-to));
+}
+
+article[role="main"] .ember-actions.container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 1.5rem;
+}
+
+article .ember-actions p {
+    margin: 0;
+}
+
+article .ember-hero > p:first-child {
     margin-top: 0;
-    font-size: 1.35rem;
-    line-height: 1.5;
+    font-size: 1.3rem;
+    line-height: 1.55;
+    max-width: 38em;
 }
 
-.sd-card {
+article .ember-hero .sd-btn {
+    margin: 0;
+    padding: 0.55rem 1.25rem;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+article .ember-hero .sd-btn-outline-primary {
+    background: transparent !important;
+    border-color: var(--color-foreground-border) !important;
+    color: var(--color-foreground-primary) !important;
+}
+
+article .ember-hero .sd-btn-outline-primary:hover {
+    border-color: var(--ember-accent) !important;
+    color: var(--ember-accent) !important;
+}
+
+/* Cards */
+article .sd-card {
+    border: 1px solid var(--ember-border) !important;
+    border-radius: var(--ember-radius);
+    background: var(--color-card-background);
+    box-shadow: none !important;
     transition: border-color 0.15s ease, transform 0.15s ease;
 }
 
-.sd-card:hover {
+article .sd-card:hover {
     border-color: var(--ember-accent) !important;
     transform: translateY(-2px);
 }
 
-.sd-card-title {
-    color: var(--color-brand-content);
+article .sd-card-body {
+    padding: 1.1rem 1.25rem;
+}
+
+article .sd-card-title {
+    color: var(--color-foreground-primary);
+    font-size: 1.02em;
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+}
+
+article .sd-card-text,
+article .sd-card-body p {
+    color: var(--color-foreground-secondary);
+    font-size: 0.92em;
+    line-height: 1.55;
 }

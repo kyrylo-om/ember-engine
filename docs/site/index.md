@@ -4,18 +4,41 @@ hide-toc: true
 
 # Ember
 
-:::{container} ember-hero
+::::{container} ember-hero
 A minimalistic 2D game framework in modern C++26. A game is an ordinary C++ program: it
 creates an application, adds plugins and its own systems, and runs.
 
-[Get started](getting-started/install.md) · [Your first game](getting-started/first-game.md) ·
-[API reference](api/index.md) · [GitHub](https://github.com/kyrylo-om/ember-engine)
+:::{container} ember-actions
+```{button-ref} getting-started/install
+:ref-type: doc
+:color: primary
+Get started
+```
+```{button-ref} getting-started/first-game
+:ref-type: doc
+:color: primary
+:outline:
+Your first game
+```
+```{button-ref} api/index
+:ref-type: doc
+:color: primary
+:outline:
+API reference
+```
+```{button-link} https://github.com/kyrylo-om/ember-engine
+:color: primary
+:outline:
+GitHub
+```
 :::
+::::
 
 This is a complete game, a ball that the keys move around the window. The
 [tutorial](getting-started/first-game.md) explains it line by line.
 
 ```{literalinclude} ../../examples/hello/main.cpp
+:caption: examples/hello/main.cpp
 :language: cpp
 :start-at: int main()
 ```
