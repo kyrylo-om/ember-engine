@@ -4,6 +4,9 @@ Ember is a minimalistic 2D game framework written in modern C++ (C++26). A game 
 ordinary C++ program: it links Ember, configures an application, registers its systems
 and runs. Windowing, graphics, audio and input are provided by Raylib.
 
+**Documentation:** <https://kyrylo-om.github.io/ember-engine/>: installation, a tutorial,
+guides for every module and the API reference.
+
 ## Repository layout
 
 | Path           | Contents                                                     |
@@ -12,7 +15,7 @@ and runs. Windowing, graphics, audio and input are provided by Raylib.
 | `examples/`    | Programs built with Ember: the sample game and small demos   |
 | `cmake/`       | CMake helper scripts                                         |
 | `docker/`      | Image with the compiler and tools for development            |
-| `docs/`        | Conventions and design documents                             |
+| `docs/`        | Conventions, design documents and the documentation site     |
 | `third_party/` | External libraries stored in the repository                  |
 
 Most folders have a short README that explains what belongs there.

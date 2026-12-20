@@ -9,6 +9,8 @@ docs/personal/*
 
 # Build output
 /build*/
+# API pages of the documentation site, generated from the module interfaces on every build
+/docs/site/api/
 /cmake-build-*/
 /out/
 

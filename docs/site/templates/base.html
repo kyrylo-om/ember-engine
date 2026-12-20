@@ -1,0 +1,7 @@
+{#- Loads static/ember.js in the head, before Furo reads the stored theme at the start of the
+    body; scripts listed in conf.py would run only at the end of the body. -#}
+{% extends "!base.html" %}
+{%- block extrahead -%}
+{{ super() }}
+<script src="{{ pathto('_static/ember.js', 1) }}"></script>
+{%- endblock -%}

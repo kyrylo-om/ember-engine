@@ -1,0 +1,34 @@
+# Doxygen reads the doc comments of the module interfaces for the API reference of the site.
+# It writes only XML, which Breathe turns into the API pages; the site itself is built by
+# Sphinx. build.sh runs it from the repository root and sets OUTPUT_DIRECTORY.
+
+PROJECT_NAME           = Ember
+INPUT                  = engine
+RECURSIVE              = YES
+FILE_PATTERNS          = *.cppm
+EXTENSION_MAPPING      = cppm=C++
+# The API is declared in the module interfaces; implementation units and tests have no doc
+# comments
+EXCLUDE_PATTERNS       = */src/* */tests/* */benchmarks/*
+
+# Paths are shown from engine/, for example ecs/world.cppm, which is also how the API pages
+# refer to the files
+FULL_PATH_NAMES        = YES
+STRIP_FROM_PATH        = engine
+
+# Only the documented API: internals are commented with // and stay hidden
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+HIDE_UNDOC_CLASSES     = YES
+HIDE_UNDOC_MEMBERS     = YES
+HIDE_FRIEND_COMPOUNDS  = YES
+SORT_MEMBER_DOCS       = NO
+
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+GENERATE_XML           = YES
+XML_PROGRAMLISTING     = NO
+
+QUIET                  = YES
+# Internals have no doc comments on purpose, so missing ones are not reported
+WARN_IF_UNDOCUMENTED   = NO
