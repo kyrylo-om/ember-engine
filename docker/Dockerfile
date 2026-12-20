@@ -20,3 +20,16 @@ RUN curl -fsSL --retry 5 --retry-delay 5 \
 
 # The presets call the compiler g++-16, the image installs it as g++
 RUN ln -s "$(command -v g++)" /usr/local/bin/g++-16
+
+# Documentation site (docs/site/build.sh). The Debian package of Doxygen is too old to read C++
+# modules, so the release from the Doxygen project is used.
+RUN curl -fsSL --retry 5 --retry-delay 5 \
+    https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz \
+    | tar -xz --strip-components=2 -C /usr/local/bin doxygen-1.18.0/bin/doxygen
+COPY docs-requirements.txt /tmp/docs-requirements.txt
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3-venv \
+ && rm -rf /var/lib/apt/lists/* \
+ && python3 -m venv /opt/docs \
+ && /opt/docs/bin/pip install --no-cache-dir -r /tmp/docs-requirements.txt
+ENV PATH="/opt/docs/bin:${PATH}"

@@ -17,6 +17,7 @@ examples are used to try out a single module during development.
 | Name          | What it shows                                                                  |
 |---------------|--------------------------------------------------------------------------------|
 | `yozakura`    | A small game on all modules: input, physics, events, render, particles, debug  |
+| `hello`       | The smallest complete game, explained line by line in the documentation        |
 | `render_demo` | Render: sprites, a moving camera, culling, layers, shapes; the debug overlay;  |
 |               | assets: embedded files, files from disk, scenes and saving, JSON settings      |
 
