@@ -8,19 +8,6 @@ import std;
 export namespace ember::assets
 {
 
-/// Reasons why an asset cannot be loaded.
-enum class AssetError
-{
-    /// No file with this name is registered in the catalog.
-    NotFound,
-    /// The file is corrupt or its format is not supported.
-    InvalidData,
-    /// A texture or a font is asked for, but there is no `platform::Graphics`.
-    GraphicsUnavailable,
-    /// A sound or music is asked for, but there is no `platform::Audio`.
-    AudioUnavailable
-};
-
 /// Loads the files of the catalog as textures, sounds, music and fonts, and caches them by
 /// name.
 ///
