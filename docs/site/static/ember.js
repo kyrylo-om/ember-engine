@@ -494,8 +494,10 @@
         let pending = false;
         const update = () => {
             pending = false;
-            const range = document.documentElement.scrollHeight - window.innerHeight;
-            const read = range > 0 ? Math.min(window.scrollY / range, 1) : 0;
+            // With zoom the end of the page can be a fraction of a pixel away, which is the end
+            const page = document.documentElement;
+            const range = page.scrollHeight - page.clientHeight;
+            const read = range > 1 ? Math.min(window.scrollY / (range - 1), 1) : 0;
             bar.style.transform = `scaleX(${read})`;
         };
         const schedule = () => {
