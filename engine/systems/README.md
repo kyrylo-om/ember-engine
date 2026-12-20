@@ -6,6 +6,7 @@ the world except internal caches.
 
 | Module      | Contents                                       | Stage                          |
 |-------------|------------------------------------------------|--------------------------------|
+| `animation` | Sprite sheet animations and tweens             | `PostUpdate`                   |
 | `physics`   | Rigid bodies, collision detection and response | `FixedUpdate`                  |
 | `particles` | Particle emitters simulated with SIMD          | `Update`, `Render`             |
 | `render`    | Sprites, camera, draw order                    | `Render`                       |

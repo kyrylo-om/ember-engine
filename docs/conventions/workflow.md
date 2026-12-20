@@ -84,7 +84,7 @@ chore: ignore clangd cache
 The scope is the one part of the repository that the commit changes:
 
 - An engine module, named like its folder: `common`, `ecs`, `core`, `platform`,
-  `assets`, `debug`, `physics`, `particles`, `render`. The `services` and `systems`
+  `assets`, `debug`, `animation`, `physics`, `particles`, `render`. The `services` and `systems`
   groups are not scopes.
 - `engine`: several engine modules at once, or `engine/` itself.
 - `examples`: programs in `examples/`.

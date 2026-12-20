@@ -13,6 +13,7 @@ engine/
 │   ├── assets/      embedded asset catalog, asset manager, scenes
 │   └── debug/       debug window, console, inspector
 └── systems/         modules that run every frame over components
+    ├── animation/   sprite sheet animations and tweens
     ├── physics/     rigid bodies, collision detection and response
     ├── particles/   particle emitters simulated with SIMD
     └── render/      sprites, camera, draw order
@@ -25,7 +26,7 @@ engine/
 | `common`                                 | -                  |
 | `ecs`                                    | `common`           |
 | `core`                                   | `ecs`              |
-| `platform`, `physics`                    | `core`             |
+| `platform`, `physics`, `animation`       | `core`             |
 | `assets`, `debug`, `particles`, `render` | `core`, `platform` |
 
 A module also depends on everything its dependencies depend on.
