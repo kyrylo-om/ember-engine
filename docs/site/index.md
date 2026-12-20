@@ -39,10 +39,10 @@ GitHub
 ## What Ember is
 
 Ember gives a game what most 2D games need: a window with input and audio, sprites and
-shapes, physics, particles, assets, scenes and debug tools. Each part is a C++ module, and a
-game links only the modules it uses. There is no editor and no scripting language: the game
-is written in C++ against a small API, and the libraries underneath, Raylib and Box2D, never
-appear in it.
+shapes, animation, physics, particles, assets, scenes and debug tools. Each part is a C++
+module, and a game links only the modules it uses. There is no editor and no scripting
+language: the game is written in C++ against a small API, and the libraries underneath, Raylib
+and Box2D, never appear in it.
 
 The engine is written in C++26 throughout, with modules, `import std`, contracts, static
 reflection, `#embed`, `std::simd` and `std::execution`. [C++26 in Ember](concepts/modern-cpp.md)
@@ -77,7 +77,7 @@ A game adds the plugins it needs, then its own systems.
 
 ## Modules
 
-::::{grid} 1 2 2 3
+::::{grid} 1 2 2 4
 :gutter: 3
 
 :::{grid-item-card} {octicon}`device-desktop;1.1em;ember-card-icon` Window, input and audio
@@ -94,6 +94,13 @@ Sprites and shapes in layers, a camera that moves, rotates and zooms, and cullin
 everything off screen.
 :::
 
+:::{grid-item-card} {octicon}`play;1.1em;ember-card-icon` Animation
+:link: guides/animation
+:link-type: doc
+Clips of frames from sprite sheets, and tweens that move, turn, scale and fade along easing
+curves.
+:::
+
 :::{grid-item-card} {octicon}`zap;1.1em;ember-card-icon` Physics
 :link: guides/physics
 :link-type: doc
@@ -108,11 +115,17 @@ Emitters as components, simulated with `std::simd` and, for very many particles,
 several threads.
 :::
 
-:::{grid-item-card} {octicon}`package;1.1em;ember-card-icon` Assets and scenes
+:::{grid-item-card} {octicon}`package;1.1em;ember-card-icon` Assets
 :link: guides/assets
 :link-type: doc
-Files embedded with `#embed` or read from disk, and scenes saved as JSON through C++26
-static reflection.
+Files embedded with `#embed` or read from disk, loaded once and shared by name.
+:::
+
+:::{grid-item-card} {octicon}`file-code;1.1em;ember-card-icon` Scenes
+:link: guides/scenes
+:link-type: doc
+Entities saved to JSON and loaded back through C++26 static reflection, with no code per
+component.
 :::
 
 :::{grid-item-card} {octicon}`tools;1.1em;ember-card-icon` Debug tools
@@ -170,6 +183,7 @@ concepts/modern-cpp
 
 guides/platform
 guides/rendering
+guides/animation
 guides/physics
 guides/particles
 guides/assets

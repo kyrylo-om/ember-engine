@@ -67,6 +67,8 @@ contract violation; use `try_get` where the component may be missing.
 | `ecs::RigidBody`    | how physics moves the entity              | physics                    |
 | `ecs::Collider`     | box or circle collision shape             | physics, debug outlines    |
 | `ecs::Sprite`       | texture, tint, layer, flips               | render                     |
+| `ecs::SpriteAnimation` | clips of frames from a sprite sheet    | animation                  |
+| `ecs::Tweens`       | running changes of transform and tint     | animation                  |
 | `ecs::Camera`       | the part of the world on the screen       | render, particles          |
 | `ecs::Emitter`      | particle emitter settings                 | particles                  |
 

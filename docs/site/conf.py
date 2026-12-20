@@ -288,7 +288,7 @@ section_icons = {
 module_groups = {
     "Foundation": ["common", "ecs", "core"],
     "Services": ["platform", "assets", "debug"],
-    "Systems": ["physics", "particles", "render"],
+    "Systems": ["animation", "physics", "particles", "render"],
 }
 
 # The guide that explains each module, linked from the top of its API page
@@ -299,6 +299,7 @@ module_guides = {
     "platform": "guides/platform",
     "assets": "guides/assets",
     "debug": "guides/debug",
+    "animation": "guides/animation",
     "physics": "guides/physics",
     "particles": "guides/particles",
     "render": "guides/rendering",

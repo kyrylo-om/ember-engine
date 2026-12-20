@@ -22,10 +22,11 @@ The smallest complete game: a ball that the keys move. Explained line by line in
 :::{grid-item-card} render_demo
 :link: render-demo
 :link-type: doc
-A grid of spinning sprites, a camera, shapes under the mouse, and every asset feature:
-embedded files, files from disk, scenes, saving and JSON settings.
+A grid of spinning sprites, a camera, shapes under the mouse, flames from a sprite sheet with
+tweens, and every asset feature: embedded files, files from disk, scenes, saving and JSON
+settings.
 
-*Uses: render · assets · debug*
+*Uses: render · animation · assets · debug*
 :::
 
 :::{grid-item-card} yozakura

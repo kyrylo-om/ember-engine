@@ -19,7 +19,8 @@ examples are used to try out a single module during development.
 | `yozakura`    | A small game on all modules: input, physics, events, render, particles, debug  |
 | `hello`       | The smallest complete game, explained line by line in the documentation        |
 | `render_demo` | Render: sprites, a moving camera, culling, layers, shapes; the debug overlay;  |
-|               | assets: embedded files, files from disk, scenes and saving, JSON settings      |
+|               | animation: sprite sheet clips, tweens, finish events; assets: embedded files,  |
+|               | files from disk, scenes and saving, JSON settings                              |
 
 An example may have more source files than `main.cpp`; `yozakura` keeps its pictures and
 sounds, which are made in code, in two modules of their own.

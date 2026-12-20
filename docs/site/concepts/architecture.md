@@ -14,7 +14,7 @@ flowchart TB
     end
     subgraph systems ["Systems"]
         direction LR
-        physics ~~~ particles ~~~ render
+        animation ~~~ physics ~~~ particles ~~~ render
     end
     core["<b>core</b><br>application, main loop, scheduler, events, log, threads"]
     ecs["<b>ecs</b><br>entities, components, views, resources, commands"]
@@ -38,6 +38,7 @@ other, except on `platform` for drawing, audio and GPU resources.
 | `ecs`                                     | `common`           | {doc}`ember.ecs </api/ecs>`          |
 | `core`                                    | `ecs`              | {doc}`ember.core </api/core>`        |
 | `platform`                                | `core`             | {doc}`ember.platform </api/platform>`|
+| `animation`                               | `core`             | {doc}`ember.animation </api/animation>` |
 | `physics`                                 | `core`             | {doc}`ember.physics </api/physics>`  |
 | `assets`                                  | `core`, `platform` | {doc}`ember.assets </api/assets>`    |
 | `debug`                                   | `core`, `platform` | {doc}`ember.debug </api/debug>`      |
