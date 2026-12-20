@@ -9,6 +9,6 @@ registers its own component types in the registry, and scenes then save and load
 
 Also defines all engine components, one partition per component in `components/`:
 `Transform`, `Velocity`, `Collider`, `RigidBody`, `Sprite`, `SpriteAnimation`, `Tweens`,
-`Camera`, `Emitter` and `Name`.
+`Parallax`, `Camera`, `Emitter` and `Name`.
 Their fields and conventions (units, origin, angle direction) are the contract between
 modules, so other modules ask the ECS maintainer for changes instead of editing them.

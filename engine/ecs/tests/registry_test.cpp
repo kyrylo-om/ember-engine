@@ -69,7 +69,8 @@ TEST_CASE("a new registry has the engine components")
 
     CHECK(names_of(registry.components()) ==
           std::vector<std::string_view>{"Name", "Transform", "Velocity", "RigidBody", "Collider",
-                                        "Sprite", "SpriteAnimation", "Camera", "Emitter"});
+                                        "Sprite", "SpriteAnimation", "Parallax", "Camera",
+                                        "Emitter"});
 }
 
 TEST_CASE("registered components are added after the engine components")
@@ -266,6 +267,7 @@ TEST_CASE("every engine component is converted to JSON and back")
         source, {.clips = {{.name = "run", .frames = {{.source = {{16, 0}, {16, 16}}}}}},
                  .clip = "run",
                  .speed = 2.0f});
+    world.add<ember::ecs::Parallax>(source, {.depth = 0.5f, .origin = {4.0f, -8.0f}});
     world.add<ember::ecs::Camera>(source, {.zoom = 2.0f});
     world.add<ember::ecs::Emitter>(
         source, {.lifetime = std::chrono::duration<float>{0.3f}, .start_color = ember::Color::red});

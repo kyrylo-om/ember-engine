@@ -5,6 +5,7 @@ export module ember.render;
 export import :active_camera;
 export import :culling;
 export import :draw_list;
+export import :parallax;
 export import :shape_queue;
 
 import ember.core;
@@ -40,7 +41,8 @@ struct RenderSettings
 /// `build()` inserts the resources `RenderSettings`, `ActiveCamera` and `ShapeQueue` and
 /// adds one system to `Stage::Render`. Every frame it draws, through the view of the
 /// active camera, every entity with an `ecs::Transform` and an `ecs::Sprite` whose bounds
-/// overlap the visible area, and every shape in the `ShapeQueue`. They are drawn from the
+/// overlap the visible area, and every shape in the `ShapeQueue`. Entities with an
+/// `ecs::Parallax` and shapes with a `Shape::parallax` are shifted by it. They are drawn from the
 /// lowest layer to the highest; within a layer sprites come before shapes, and shapes keep
 /// the order they were added in. Then the shape queue is cleared.
 ///

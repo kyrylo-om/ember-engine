@@ -86,6 +86,36 @@ void follow_player(World& world)
 view, which converts between screen and world coordinates (see
 [The mouse in the world](platform.md#the-mouse-in-the-world)).
 
+## Parallax
+
+Layers decide what covers what. To make a layer look far away, it also has to move slower than
+the world when the camera moves. An `ecs::Parallax` next to the `Sprite` does that:
+
+```cpp
+world.add<Transform>(hills, {.position = {0.0f, -120.0f}});
+world.add<Sprite>(hills, {.texture = *hills_texture, .layer = ember::render::layer::background});
+world.add<ember::ecs::Parallax>(hills, {.depth = 0.3f});
+```
+
+| `depth`         | How it moves on the screen                  | For                   |
+|-----------------|---------------------------------------------|-----------------------|
+| 0               | not at all                                  | sky                   |
+| between 0 and 1 | slower than the world                       | hills, distant trees  |
+| 1               | with the world, like without the component  |                       |
+| above 1         | faster than the world                       | leaves in front       |
+
+`Parallax::origin` is the position of the camera at which everything is drawn exactly where its
+`Transform` says. There are two ways to choose it:
+
+- **The same origin for the whole layer**, for example the start of the level. The distances
+  inside the layer stay as placed, so images side by side keep touching.
+- **The position of the object itself**. It is then in the center of the screen when the camera
+  reaches that position, which makes single objects easy to place in a level.
+
+The parallax changes only where things are drawn. Physics, particles and collider outlines
+ignore it, so use it for decoration. `depth` does not change the draw order; that is still
+`Sprite::layer`.
+
 ## Shapes
 
 Rectangles, circles and lines for things that need no texture: selection frames, paths,
@@ -104,7 +134,8 @@ shapes.add({.geometry = ember::render::RectShape{.rect = {{-48.0f, -48.0f}, {96.
                                                  .outline = 3.0f}});
 ```
 
-Shapes are in world units and drawn through the camera, like sprites.
+Shapes are in world units and drawn through the camera, like sprites. `Shape::parallax` shifts a
+shape in the same way as the component shifts a sprite.
 
 ## Culling
 

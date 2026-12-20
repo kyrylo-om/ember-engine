@@ -16,6 +16,7 @@ target_sources(ember_ecs
             components/collider.cppm
             components/emitter.cppm
             components/name.cppm
+            components/parallax.cppm
             components/rigid_body.cppm
             components/sprite.cppm
             components/sprite_animation.cppm
