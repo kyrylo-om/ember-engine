@@ -1,7 +1,8 @@
 {#- Loads static/ember.js in the head, before Furo reads the stored theme at the start of the
-    body; scripts listed in conf.py would run only at the end of the body. -#}
+    body; scripts listed in conf.py would run only at the end of the body. The checksum in the
+    URL makes browsers load a changed version at once. -#}
 {% extends "!base.html" %}
 {%- block extrahead -%}
 {{ super() }}
-<script src="{{ pathto('_static/ember.js', 1) }}"></script>
+<script src="{{ pathto('_static/ember.js', 1) }}?v={{ ember_js_checksum }}"></script>
 {%- endblock -%}

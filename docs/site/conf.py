@@ -8,6 +8,7 @@ import re
 import sys
 import warnings
 import xml.etree.ElementTree as ET
+import zlib
 from collections import defaultdict
 from pathlib import Path
 
@@ -88,6 +89,12 @@ html_title = "Ember"
 templates_path = ["templates"]
 html_static_path = ["static"]
 html_css_files = ["ember.css"]
+# templates/base.html loads static/ember.js itself, so it does not get the checksum that Sphinx
+# adds to the URLs of the files above. Without it, browsers keep running a cached old version
+# after the site changes.
+html_context = {
+    "ember_js_checksum": f"{zlib.crc32((site / 'static/ember.js').read_bytes()):08x}",
+}
 html_logo = "static/logo.svg"
 html_favicon = "static/logo.svg"
 html_copy_source = False
