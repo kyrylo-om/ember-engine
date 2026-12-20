@@ -46,11 +46,12 @@ constexpr float stats_share = 0.45f;
 
 constexpr float frame_rate_opacity = 0.6f;
 constexpr std::size_t console_input_size = 256;
+// Points of the plot of frame times, one per refresh: 8 seconds.
 constexpr std::size_t frame_history_size = 120;
 constexpr float milliseconds_per_second = 1000.0f;
 
-// Values that change every frame cannot be read, so they are shown only this often.
-constexpr core::Seconds refresh_period{0.05f};
+// Values that change every frame cannot be read, so they are shown only 15 times a second.
+constexpr core::Seconds refresh_period{1.0f / 15.0f};
 // Numbers are aligned to the right in this many characters, enough for "-99999.99".
 constexpr std::size_t number_width = 9;
 // Single numbers are as wide as a part with a name of one letter, to line up with x.
@@ -495,7 +496,8 @@ struct DebugOverlay::State
     ImGuiTextFilter log_filter{};
     ecs::Entity selected{};
     std::map<std::string, std::string, std::less<>> stats{};
-    // Frame times in milliseconds; the oldest one is at frame_history_start.
+    // The longest frame of every refresh in milliseconds, so that a single slow frame is not
+    // lost between two points of the plot; the oldest one is at frame_history_start.
     std::array<float, frame_history_size> frame_history{};
     std::size_t frame_history_start = 0;
     // What the panels show. It is copied from the current values only once per refresh_period.
@@ -505,9 +507,10 @@ struct DebugOverlay::State
     core::Seconds shown_frame_time{};
     // Average since the last refresh, which the game window shows even if the values are frozen.
     core::Seconds average_frame_time{};
-    // Time and number of frames since the last refresh.
+    // Time, number of frames and the longest frame since the last refresh.
     core::Seconds time_since_refresh{};
     std::size_t frames_since_refresh = 0;
+    core::Seconds longest_since_refresh{};
     // Log messages arrive from any thread; the rest is used only by the main thread.
     mutable std::mutex log_mutex{};
     std::deque<LogLine> log{};
@@ -537,17 +540,19 @@ struct DebugOverlay::State
     // Updates what the panels show if it is time to.
     void refresh_values(core::Seconds frame_time, std::span<const EntitySummary> entities)
     {
-        frame_history[frame_history_start] = frame_time.count() * milliseconds_per_second;
-        frame_history_start = (frame_history_start + 1) % frame_history.size();
-
         time_since_refresh += frame_time;
         ++frames_since_refresh;
+        longest_since_refresh = std::max(longest_since_refresh, frame_time);
         const bool is_first = average_frame_time == core::Seconds::zero();
         if (is_first || time_since_refresh >= refresh_period)
         {
+            frame_history[frame_history_start] =
+                longest_since_refresh.count() * milliseconds_per_second;
+            frame_history_start = (frame_history_start + 1) % frame_history.size();
             average_frame_time = time_since_refresh / static_cast<float>(frames_since_refresh);
             time_since_refresh = core::Seconds::zero();
             frames_since_refresh = 0;
+            longest_since_refresh = core::Seconds::zero();
             if (is_first || !are_values_frozen)
             {
                 shown_frame_time = average_frame_time;
@@ -642,10 +647,11 @@ struct DebugOverlay::State
     {
         if (ImGui::Begin(stats_title))
         {
+            const float longest = std::ranges::max(frame_history);
+            const std::string caption = std::format("longest frame {:.1f} ms", longest);
             ImGui::PlotLines("##frame times", frame_history.data(),
                              static_cast<int>(frame_history.size()),
-                             static_cast<int>(frame_history_start), nullptr, 0.0f,
-                             std::ranges::max(frame_history),
+                             static_cast<int>(frame_history_start), caption.c_str(), 0.0f, longest,
                              {ImGui::GetContentRegionAvail().x, gui->scaled(plot_height)});
             if (begin_value_table("stats"))
             {
