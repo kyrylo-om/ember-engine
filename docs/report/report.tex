@@ -82,7 +82,7 @@ data are components, and their behaviour is written as systems that run in fixed
 every frame. This report describes version~1.0 of the engine: the ECS, a main loop with
 parallel systems on \code{std::execution}, assets built in with \code{\#embed}, scenes
 saved as JSON with C++26 static reflection, rendering, animation, physics, particles on
-\code{std::simd} and debug tools. All ten modules are covered by 333 unit tests, and the
+\code{std::simd} and debug tools. All ten modules are covered by 338 unit tests, and the
 engine itself adds about 0.1~\textmu s per frame.
 \end{abstract}
 
@@ -239,7 +239,7 @@ objects of a type stored in the world, such as the window or the game settings.
 
 The ECS also defines the components shared by all modules: \code{Transform},
 \code{Velocity}, \code{Collider}, \code{RigidBody}, \code{Sprite}, \code{SpriteAnimation},
-\code{Tweens}, \code{Camera}, \code{Emitter} and \code{Name}. The \emph{component registry}
+\code{Tweens}, \code{Camera}, \code{Parallax}, \code{Emitter} and \code{Name}. The \emph{component registry}
 describes every component type by its name, with functions that list its fields and
 convert it to and from JSON. Scenes and the inspector work through it, so a game makes its
 own component type known to both with one call, \code{register\_component<Coin>()}.
@@ -390,14 +390,16 @@ writes all entities or chosen ones.
 
 The \code{render} module draws sprites, parts of textures with a tint, and simple shapes
 (Fig.~\ref{fig:render}). An entity with a \code{Camera} component chooses the part of the
-world on the screen by its position, zoom and rotation. Sprites outside this view are
-skipped, and a stable sort by layer keeps the order of items within a layer.
+world on the screen by its position, zoom and rotation. A \code{Parallax} depth shifts a
+sprite or shape with the camera, so it looks far behind or in front of the world; only the
+picture moves. Sprites outside the view are then skipped, and a stable sort by layer keeps
+the order of items within a layer.
 
 \begin{figure}[!t]
 \centering
 \begin{tikzpicture}[box/.style={part, minimum width=1.3cm, minimum height=0.7cm}]
     \node[box] (sprites) at (0, 0) {\code{Transform}\\+ \code{Sprite}};
-    \node[box] (cull) at (1.7, 0) {culling by\\camera view};
+    \node[box] (cull) at (1.7, 0) {parallax,\\culling};
     \node[box] (list) at (3.4, 0) {draw list};
     \node[box] (sort) at (5.1, 0) {stable sort\\by layer};
     \node[box] (draw) at (6.8, 0) {\code{platform}\\graphics};
@@ -490,7 +492,7 @@ or \code{log\_level debug}, and a game can add its own.
 
 The engine has about 11\,500 lines of code and 6\,400 lines of unit tests. Every module
 has its tests (Fig.~\ref{fig:tests}). They run in both builds: in Debug the contracts are
-checked as well. All 333 test cases pass, also on every push in GitHub Actions.
+checked as well. All 338 test cases pass, also on every push in GitHub Actions.
 
 \begin{figure}[!t]
 \centering
@@ -507,10 +509,10 @@ checked as well. All 333 test cases pass, also on every push in GitHub Actions.
 ]
 \addplot[fill=orange!60, draw=orange!70!black] coordinates {
     (26,common) (57,ecs) (57,core) (22,platform) (30,assets) (36,debug)
-    (31,animation) (27,physics) (29,particles) (18,render)};
+    (31,animation) (27,physics) (29,particles) (23,render)};
 \end{axis}
 \end{tikzpicture}
-\caption{Unit test cases of every module, 333 in total.}
+\caption{Unit test cases of every module, 338 in total.}
 \label{fig:tests}
 \end{figure}
 
