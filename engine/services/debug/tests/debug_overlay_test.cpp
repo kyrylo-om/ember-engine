@@ -99,3 +99,13 @@ TEST_CASE("the UI scale starts at one and ignores factors that are not positive"
 
     CHECK(overlay.ui_scale() == 2.0f);
 }
+
+TEST_CASE("the outlines of colliders can be turned off")
+{
+    DebugOverlay overlay{10};
+    CHECK(overlay.are_colliders_outlined());
+
+    overlay.set_colliders_outlined(false);
+
+    CHECK_FALSE(overlay.are_colliders_outlined());
+}

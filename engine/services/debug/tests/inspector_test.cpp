@@ -6,6 +6,7 @@ import std;
 
 using ember::debug::EntitySummary;
 using ember::debug::find_entities;
+using ember::debug::format_value;
 using ember::debug::inspect;
 using ember::debug::named_entities;
 using ember::ecs::ComponentField;
@@ -130,4 +131,24 @@ TEST_CASE("a destroyed entity cannot be inspected")
     world.destroy(entity);
 
     CHECK_FALSE(inspect(world, entity).has_value());
+}
+
+TEST_CASE("numbers are written with a fixed number of decimals")
+{
+    CHECK(format_value({.number = 480.00003}) == "480.00");
+    CHECK(format_value({.number = 412.0}) == "412.00");
+    CHECK(format_value({.number = -2.456}) == "-2.46");
+    CHECK(format_value({.number = 0.5, .unit = "s"}) == "0.50s");
+    CHECK(format_value({.number = -0.0}) == "0.00");
+}
+
+TEST_CASE("tiny and huge numbers stay readable")
+{
+    CHECK(format_value({.number = 0.0004}) == "0.0004");
+    CHECK(format_value({.number = 2.5e12}) == "2.50e+12");
+}
+
+TEST_CASE("values that are not numbers are written as they are")
+{
+    CHECK(format_value({.value = "Dynamic"}) == "Dynamic");
 }

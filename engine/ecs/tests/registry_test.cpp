@@ -28,6 +28,14 @@ struct Enemy
     ember::Vec2 target{};
 };
 
+struct Walker
+{
+    float speed = 0.0f;
+    std::chrono::duration<float> rest{};
+    int steps = 0;
+    ember::Vec2 target{};
+};
+
 struct Marker
 {
 };
@@ -271,4 +279,31 @@ TEST_CASE("every engine component is converted to JSON and back")
     CHECK(world.get<ember::ecs::Collider>(copy) == world.get<ember::ecs::Collider>(source));
     CHECK(world.get<ember::ecs::Emitter>(copy).lifetime ==
           world.get<ember::ecs::Emitter>(source).lifetime);
+}
+
+TEST_CASE("fields give their numbers, units and parts")
+{
+    ComponentRegistry registry{};
+    registry.register_component<Walker>();
+    World world{};
+    const Entity entity = world.create();
+    world.add<Walker>(entity, {.speed = 2.5f,
+                               .rest = std::chrono::duration<float>{0.5f},
+                               .steps = 3,
+                               .target = {1.5f, -2.0f}});
+
+    const std::vector<ComponentField> fields = registry.find("Walker")->fields(world, entity);
+
+    REQUIRE(fields.size() == 4);
+    CHECK(fields[0].number == 2.5);
+    CHECK(fields[0].unit.empty());
+    CHECK(fields[1].number == 0.5);
+    CHECK(fields[1].unit == "s");
+    CHECK_FALSE(fields[2].number.has_value());
+    CHECK_FALSE(fields[3].number.has_value());
+    REQUIRE(fields[3].parts.size() == 2);
+    CHECK(fields[3].parts[0].name == "x");
+    CHECK(fields[3].parts[0].number == 1.5);
+    CHECK(fields[3].parts[1].name == "y");
+    CHECK(fields[3].parts[1].number == -2.0);
 }

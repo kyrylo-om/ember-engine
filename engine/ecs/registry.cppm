@@ -49,6 +49,12 @@ void append_value(std::string& text, const V& value)
     }
 }
 
+template <typename V>
+concept FloatingDuration = requires {
+    typename V::rep;
+    typename V::period;
+} && std::floating_point<typename V::rep>;
+
 } // namespace ember::ecs
 
 export namespace ember::ecs
@@ -62,6 +68,13 @@ struct ComponentField
     /// Value as text, for example "{x: 3, y: 4}". Enums are written by the name of their
     /// enumerator.
     std::string value{};
+    /// The value if it is a floating-point number or a duration counted with one, for tools
+    /// that choose the number of decimals themselves.
+    std::optional<double> number{};
+    /// Unit of `number` if it is a duration, for example "s"; empty for plain numbers.
+    std::string unit{};
+    /// The fields of the value if it is an aggregate, for example "x" and "y" of a position.
+    std::vector<ComponentField> parts{};
 };
 
 /// Description of a registered component type, for tools that handle components by name:
@@ -114,6 +127,38 @@ private:
     std::vector<ComponentInfo> m_components{};
 };
 
+} // namespace ember::ecs
+
+namespace ember::ecs
+{
+
+template <typename V>
+ComponentField make_field(std::string_view name, const V& value)
+{
+    ComponentField field{.name = name};
+    append_value(field.value, value);
+    if constexpr (std::floating_point<V>)
+    {
+        field.number = static_cast<double>(value);
+    }
+    else if constexpr (FloatingDuration<V>)
+    {
+        field.number = static_cast<double>(value.count());
+        field.unit = std::format("{:%q}", value);
+    }
+    else if constexpr (std::is_aggregate_v<V> && !std::formattable<V, char>)
+    {
+        for_each_field(value, [&field](std::string_view part_name, const auto& part)
+                       { field.parts.push_back(make_field(part_name, part)); });
+    }
+    return field;
+}
+
+} // namespace ember::ecs
+
+export namespace ember::ecs
+{
+
 template <typename T>
     requires std::is_aggregate_v<T>
 void ComponentRegistry::register_component()
@@ -133,12 +178,8 @@ void ComponentRegistry::register_component()
             std::vector<ComponentField> fields{};
             if (const T* component = world.try_get<T>(entity))
             {
-                for_each_field(*component,
-                               [&](std::string_view field_name, const auto& value)
-                               {
-                                   ComponentField& field = fields.emplace_back(field_name);
-                                   append_value(field.value, value);
-                               });
+                for_each_field(*component, [&](std::string_view field_name, const auto& value)
+                               { fields.push_back(make_field(field_name, value)); });
             }
             return fields;
         },

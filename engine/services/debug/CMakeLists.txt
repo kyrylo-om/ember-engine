@@ -17,15 +17,17 @@ target_sources(ember_debug
         src/inspector.cpp
 )
 
-# raygui's implementation lives in its header and is compiled in this one file.
+# The overlay sets a property of its X11 windows, which GLFW gives access to with this macro.
+find_package(X11 REQUIRED)
 set_source_files_properties(src/debug_overlay.cpp
-    PROPERTIES COMPILE_DEFINITIONS RAYGUI_IMPLEMENTATION)
+    PROPERTIES COMPILE_DEFINITIONS GLFW_EXPOSE_NATIVE_X11)
 
 target_link_libraries(ember_debug
     PUBLIC
         ember::platform
     PRIVATE
-        ember_raygui
+        ember_imgui
+        X11::X11
 )
 
 ember_enable_warnings(ember_debug)

@@ -9,6 +9,6 @@ services.
 |------------|-----------------------------------------------------------------|
 | `platform` | Window, drawing, audio, input; wraps Raylib for the engine     |
 | `assets`   | Embedded asset catalog, asset manager, scene loading and saving |
-| `debug`    | Debug overlay, console, inspector                               |
+| `debug`    | Debug window, console, inspector                                |
 
 Services are created in the order `platform`, `assets`, `debug` and destroyed in reverse.

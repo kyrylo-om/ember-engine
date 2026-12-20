@@ -9,6 +9,30 @@ namespace ember::debug
 namespace
 {
 
+// Numbers closer to zero than this would be written as 0.00.
+constexpr double smallest_fixed_number = 0.005;
+// Numbers from this on are written with an exponent instead of many digits.
+constexpr double largest_fixed_number = 1e7;
+
+std::string format_number(double number)
+{
+    const double size = std::abs(number);
+    if (size == 0.0)
+    {
+        // Without the sign of a negative zero
+        return "0.00";
+    }
+    if (size < smallest_fixed_number)
+    {
+        return std::format("{:.2g}", number);
+    }
+    if (size >= largest_fixed_number)
+    {
+        return std::format("{:.2e}", number);
+    }
+    return std::format("{:.2f}", number);
+}
+
 const ecs::ComponentRegistry& registry_of(const ecs::World& world)
 {
     if (const auto* registry = world.try_resource<ecs::ComponentRegistry>())
@@ -74,6 +98,11 @@ std::optional<EntitySummary> inspect(const ecs::World& world, ecs::Entity entity
         }
     }
     return summary;
+}
+
+std::string format_value(const ecs::ComponentField& field)
+{
+    return field.number ? format_number(*field.number) + field.unit : field.value;
 }
 
 } // namespace ember::debug
