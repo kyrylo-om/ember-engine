@@ -5,12 +5,11 @@ split into **components**, plain structs such as a position or a sprite. An **en
 only an ID under which components are stored. **Systems** are functions that run every frame
 over all entities that have certain components.
 
-```text
-            Transform     Velocity     Sprite      Player
- entity 0   ✓             ✓            ✓           ✓          the player
- entity 1   ✓                          ✓                      a tree
- entity 2   ✓             ✓            ✓                      a bird
-```
+| Entity | `Transform` | `Velocity` | `Sprite` | `Player` | What it is |
+|--------|:-----------:|:----------:|:--------:|:--------:|------------|
+| 0      | ✓           | ✓          | ✓        | ✓        | the player |
+| 1      | ✓           |            | ✓        |          | a tree     |
+| 2      | ✓           | ✓          | ✓        |          | a bird     |
 
 A system that moves things asks for every entity with a `Transform` and a `Velocity` and gets
 the player and the bird. It does not care what they are, so new kinds of objects need no new

@@ -4,10 +4,14 @@ The assets module holds the files of a game and turns them into textures, sounds
 fonts. Files are either embedded into the executable with `#embed`, so the game ships as a
 single file, or read from disk at run time.
 
-```text
- files ──▶ AssetCatalog ──▶ AssetManager ──▶ Handle<Texture>, Handle<Sound>, …
-           name → bytes      decodes once,
-                             caches by name
+```mermaid
+flowchart LR
+    files[("<b>Files</b><br>embedded or on disk")]
+    catalog["<b>AssetCatalog</b><br>name → bytes"]
+    manager["<b>AssetManager</b><br>decodes once, caches by name"]
+    handles(["Handle#60;Texture#62;, Handle#60;Sound#62;, …"]):::accent
+    files --> catalog --> manager --> handles
+    classDef accent stroke-width:2px
 ```
 
 ## Setup

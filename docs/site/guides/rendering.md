@@ -50,11 +50,11 @@ Everything is drawn from the lowest layer to the highest. Within a layer, sprite
 shapes, and shapes keep the order they were added in. `render::layer` names the usual values,
 and any other number works too:
 
-```text
- render::layer::background   -100   sky, far mountains
- render::layer::world           0   the game world (default)
- render::layer::foreground    100   foliage in front of the player
-```
+| Name                        | Value | For                            |
+|-----------------------------|------:|--------------------------------|
+| `render::layer::background` |  -100 | sky, far mountains             |
+| `render::layer::world`      |     0 | the game world (default)       |
+| `render::layer::foreground` |   100 | foliage in front of the player |
 
 ## The camera
 

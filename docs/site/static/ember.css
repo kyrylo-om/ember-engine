@@ -4,13 +4,22 @@
 body {
     --ember-radius: 10px;
     --ember-border: var(--color-background-border);
-    --sidebar-caption-font-size: 0.7rem;
+    --sidebar-caption-font-size: 0.8rem;
     --sidebar-item-font-size: 0.92rem;
     --sidebar-item-spacing-vertical: 0.42rem;
     --sidebar-caption-space-above: 1.6rem;
     --toc-font-size: 0.82rem;
     --toc-title-font-size: 0.7rem;
     --toc-item-spacing-vertical: 0.35rem;
+}
+
+/* Scrollbars and form controls follow the theme */
+body[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+body[data-theme="light"] {
+    color-scheme: light;
 }
 
 /* ---------- Layout ----------
@@ -28,8 +37,11 @@ body {
     width: calc(50% - 26em);
 }
 
+/* The widths include the padding, so a column never grows past the screen */
 .content {
-    width: 52em;
+    box-sizing: border-box;
+    width: 59em;
+    max-width: 100%;
     padding: 0 3.5em;
 }
 
@@ -38,7 +50,7 @@ body {
 }
 
 .page:has(.toc-drawer.no-toc) .content {
-    width: 67em;
+    width: 74em;
 }
 
 @media (max-width: 82em) {
@@ -47,7 +59,7 @@ body {
     }
 
     .page:has(.toc-drawer.no-toc) .content {
-        width: 52em;
+        width: 59em;
     }
 }
 
@@ -260,43 +272,313 @@ article .admonition {
     box-shadow: none;
 }
 
+
+/* Keyboard keys */
+kbd {
+    display: inline-block;
+    min-width: 1.4em;
+    padding: 0.05rem 0.4rem;
+    font-family: var(--font-stack--monospace);
+    font-size: 0.72rem;
+    line-height: 1.5;
+    text-align: center;
+    color: var(--color-foreground-secondary);
+    background: var(--color-background-primary);
+    border: 1px solid var(--ember-border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+}
+
+/* Links to headings and declarations show # instead of ¶ */
+article .headerlink {
+    font-size: 0;
+    text-decoration: none;
+}
+
+article .headerlink::before {
+    content: "#";
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--color-foreground-muted);
+}
+
+article .headerlink:hover::before {
+    color: var(--ember-accent);
+}
+
+/* ---------- Diagrams ----------
+
+   Mermaid draws with fixed colors; these rules give the diagrams the colors of the current
+   theme, so switching the theme needs no new drawing. Mermaid scopes its own rules to the id
+   of each diagram, so these need !important. */
+
+article pre.mermaid {
+    margin: 1.5rem 0;
+    padding: 1.75rem 1rem;
+    font-family: var(--font-stack);
+    line-height: normal;
+    text-align: center;
+    white-space: normal;
+    background:
+        radial-gradient(circle at 0% 0%, var(--ember-glow), transparent 45%),
+        var(--color-background-secondary);
+    border: 1px solid var(--ember-border);
+    border-radius: var(--ember-radius);
+}
+
+/* The source of a diagram is hidden until it is drawn */
+article pre.mermaid:not([data-processed]) {
+    min-height: 12rem;
+    color: transparent;
+}
+
+/* The diagram extension stretches every drawing to the width of the column, which makes small
+   diagrams huge; static/ember.js passes the natural width of each one */
+article pre.mermaid > svg {
+    height: auto;
+    max-width: min(100%, var(--ember-diagram-width, 100%)) !important;
+}
+
+article pre.mermaid p {
+    margin: 0;
+    line-height: 1.45;
+}
+
+article pre.mermaid .node rect,
+article pre.mermaid .node polygon,
+article pre.mermaid .node circle,
+article pre.mermaid .node path {
+    fill: var(--ember-node) !important;
+    stroke: var(--ember-node-border) !important;
+    stroke-width: 1px !important;
+}
+
+article pre.mermaid .node rect {
+    rx: 8px;
+    ry: 8px;
+}
+
+article pre.mermaid .node.accent rect,
+article pre.mermaid .node.accent path {
+    fill: var(--ember-node-accent) !important;
+    stroke: var(--ember-accent) !important;
+    stroke-width: 1.5px !important;
+}
+
+article pre.mermaid .nodeLabel,
+article pre.mermaid .nodeLabel *,
+article pre.mermaid .label {
+    color: var(--color-foreground-secondary) !important;
+    fill: var(--color-foreground-secondary) !important;
+}
+
+article pre.mermaid .nodeLabel b {
+    color: var(--color-foreground-primary) !important;
+}
+
+article pre.mermaid .cluster rect {
+    fill: var(--ember-cluster) !important;
+    stroke: var(--ember-border) !important;
+    stroke-width: 1px !important;
+    rx: 12px;
+    ry: 12px;
+}
+
+article pre.mermaid .cluster .nodeLabel,
+article pre.mermaid .cluster-label * {
+    color: var(--color-foreground-muted) !important;
+}
+
+article pre.mermaid .flowchart-link:not(.edge-thickness-invisible) {
+    stroke: var(--color-foreground-muted) !important;
+    stroke-width: 1.5px !important;
+}
+
+article pre.mermaid marker path {
+    fill: var(--color-foreground-muted) !important;
+    stroke: var(--color-foreground-muted) !important;
+}
+
+article pre.mermaid .edgeLabel,
+article pre.mermaid .edgeLabel *,
+article pre.mermaid .labelBkg {
+    color: var(--color-foreground-secondary) !important;
+    background: var(--color-background-secondary) !important;
+}
+
 /* ---------- Sidebar ---------- */
 
-.sidebar-brand {
+/* A faint glow of the flame at the top of the sidebar */
+.sidebar-sticky {
+    background: radial-gradient(ellipse 14rem 9rem at 2.5rem 2.5rem, var(--ember-glow),
+        transparent);
+}
+
+.ember-brand {
+    display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 0.7rem;
-    padding: 1.4rem 1.25rem 1rem;
+    gap: 0.8rem;
+    padding: 1.6rem 1.25rem 1.1rem;
+    text-decoration: none;
 }
 
-.sidebar-logo-container {
+.ember-brand-mark {
+    position: relative;
+    flex: none;
+    width: 2.7rem;
+    height: 2.7rem;
+}
+
+.ember-brand-flame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 0 9px rgba(242, 89, 18, 0.45));
+}
+
+/* Sparks rise from the flame and fade */
+.ember-sparks i {
+    position: absolute;
+    bottom: 60%;
+    left: 50%;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #ffb07a;
+    box-shadow: 0 0 6px 1px #f25912;
+    opacity: 0;
+    animation: ember-rise var(--duration, 2.6s) ease-out var(--delay, 0s) infinite;
+}
+
+.ember-sparks i:nth-child(1) { --x: -6px; --drift: -10px; --delay: 0s; }
+.ember-sparks i:nth-child(2) { --x: 4px; --drift: 12px; --delay: 0.7s; --duration: 3.1s; }
+.ember-sparks i:nth-child(3) { --x: -1px; --drift: -3px; --delay: 1.4s; --duration: 2.2s; }
+.ember-sparks i:nth-child(4) { --x: 7px; --drift: 6px; --delay: 2s; --duration: 2.9s; }
+.ember-sparks i:nth-child(5) { --x: -4px; --drift: 14px; --delay: 2.6s; --duration: 2.4s; }
+
+@keyframes ember-rise {
+    0% { transform: translate(var(--x), 0) scale(1); opacity: 0; }
+    15% { opacity: 1; }
+    100% { transform: translate(calc(var(--x) + var(--drift)), -2.6rem) scale(0.3); opacity: 0; }
+}
+
+.ember-brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.ember-brand-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+}
+
+.ember-brand .sidebar-brand-text {
     margin: 0;
+    font-size: 1.45rem;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-align: left;
+    color: var(--color-sidebar-brand-text);
 }
 
-.sidebar-logo {
-    width: 2.1rem;
-    height: 2.1rem;
-    margin: 0;
+.ember-brand-version {
+    padding: 0 0.4rem;
+    font-family: var(--font-stack--monospace);
+    font-size: 0.66rem;
+    line-height: 1.6;
+    color: var(--color-foreground-muted);
+    border: 1px solid var(--ember-border);
+    border-radius: 999px;
 }
 
-.sidebar-brand-text {
-    font-size: 1.35rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
+.ember-brand-tagline {
+    font-size: 0.76rem;
+    color: var(--color-foreground-muted);
+    white-space: nowrap;
+}
+
+/* The search button looks like a search field and shows its shortcut */
+.ember-search-container {
+    margin: 0.2rem 1rem 0.75rem;
+}
+
+.ember-search-container::before {
+    display: none;
+}
+
+.ember-search-button {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    padding: 0.5rem 0.55rem 0.5rem 0.75rem;
+    font: inherit;
+    font-size: 0.88rem;
+    color: var(--color-foreground-muted);
+    background: var(--color-sidebar-search-background);
+    border: 1px solid var(--color-sidebar-search-border);
+    border-radius: 9px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ember-search-button:hover,
+.ember-search-button:focus-visible {
+    color: var(--color-foreground-secondary);
+    border-color: var(--ember-accent);
+    box-shadow: 0 0 0 3px var(--ember-glow);
+    outline: none;
+}
+
+.ember-search-icon,
+.ember-header-search svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.ember-search-label {
+    flex: 1;
     text-align: left;
 }
 
-.sidebar-search-container {
-    margin: 0 1rem 0.5rem;
-    border: 1px solid var(--color-sidebar-search-border);
-    border-radius: 8px;
+.ember-header-search {
+    display: flex;
+    align-items: center;
+    padding: 0 0.6rem;
+    color: var(--color-foreground-primary);
+    background: none;
+    border: 0;
+    cursor: pointer;
 }
 
+.ember-header-search svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+/* Section captions with an icon, in normal case */
 .sidebar-tree .caption,
 .sidebar-tree :not(.caption) > .caption-text {
-    color: var(--color-foreground-muted);
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    color: var(--color-foreground-primary);
+    font-weight: 650;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.ember-section-icon {
+    margin-right: 0.55rem;
+    vertical-align: -0.2em;
+    fill: var(--ember-accent);
 }
 
 .sidebar-tree .reference {
@@ -306,8 +588,12 @@ article .admonition {
     padding-left: 0.8rem;
 }
 
+.sidebar-tree .toctree-l1 > .reference {
+    padding-left: 2.35rem;
+}
+
 .sidebar-tree .toctree-l2 > .reference {
-    padding-left: 1.6rem;
+    padding-left: 3.1rem;
 }
 
 .sidebar-tree .current-page > .reference {
@@ -340,69 +626,509 @@ article .admonition {
     font-size: inherit;
 }
 
-/* ---------- API reference ---------- */
+/* ---------- Search window ---------- */
 
-/* A class, struct, enum or function at the top of a section */
-article dl.cpp > dt.sig {
-    padding-top: 0.5rem;
-    padding-bottom: 0.5rem;
-    border-radius: 6px;
-    font-size: 0.9em;
+html.ember-search-open {
+    overflow: hidden;
 }
 
-article dl.cpp.class > dt,
-article dl.cpp.struct > dt,
-article dl.cpp.enum > dt,
-article dl.cpp.enum-class > dt,
-article dl.cpp.concept > dt {
-    border-left: 3px solid var(--ember-accent);
-}
-
-article dl.cpp {
-    margin-bottom: 1.75rem;
-}
-
-/* Members: lighter than their class, with a thin line instead of a box */
-article dl.cpp dl.cpp > dt.sig {
+dialog.ember-search {
+    width: min(40rem, calc(100vw - 2rem));
+    max-width: none;
+    max-height: none;
+    margin: 10vh auto auto;
+    padding: 0;
+    overflow: visible;
+    color: var(--color-foreground-primary);
     background: transparent;
-    border-left: 2px solid var(--ember-border);
-    border-radius: 0;
-    font-size: 0.86em;
+    border: 0;
 }
 
-article dl.cpp dl.cpp > dt.sig:hover {
-    background: var(--color-api-background);
+dialog.ember-search::backdrop {
+    background: rgba(12, 7, 20, 0.55);
+    backdrop-filter: blur(4px);
 }
 
-article dl.cpp dl.cpp {
-    margin-bottom: 1rem;
+.ember-search-panel {
+    display: flex;
+    flex-direction: column;
+    max-height: 72vh;
+    overflow: hidden;
+    background: var(--color-background-primary);
+    border: 1px solid var(--ember-border);
+    border-radius: 14px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--ember-glow);
+    animation: ember-pop 0.16s ease-out;
 }
 
-article dl[class]:not(.option-list):not(.field-list):not(.footnote):not(.glossary):not(.simple) dd {
-    margin-left: 1.25rem;
+@keyframes ember-pop {
+    from { opacity: 0; transform: translateY(-6px) scale(0.98); }
 }
 
-/* "Public Functions" and the like */
-article p.rubric {
-    margin: 1.75rem 0 0.75rem;
-    padding-bottom: 0.35rem;
-    font-size: 0.72em;
+.ember-search-field {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.95rem 1.1rem;
+    border-bottom: 1px solid var(--ember-border);
+}
+
+.ember-search-field svg {
+    flex: none;
+    width: 1.2rem;
+    height: 1.2rem;
+    fill: none;
+    stroke: var(--ember-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.ember-search-field input {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 1.05rem;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    outline: none;
+}
+
+.ember-search-field input::placeholder {
+    color: var(--color-foreground-muted);
+}
+
+.ember-search-results {
+    padding: 0.4rem 0.5rem 0.6rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-foreground-border) transparent;
+}
+
+.ember-result-group {
+    padding: 0.7rem 0.75rem 0.3rem;
+    font-size: 0.68rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--color-foreground-muted);
-    border-bottom: 1px solid var(--ember-border);
 }
 
-/* "Parameters", "Returns" */
-article dl.field-list > dt {
-    font-size: 0.72em;
-    letter-spacing: 0.08em;
+.ember-result {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    color: var(--color-foreground-primary);
+    text-decoration: none;
+    border-radius: 9px;
+}
+
+.ember-result.selected {
+    color: var(--color-foreground-primary);
+    background: color-mix(in srgb, var(--ember-accent) 13%, transparent);
+}
+
+.ember-result-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    color: var(--color-foreground-muted);
+    background: var(--color-background-secondary);
+    border: 1px solid var(--ember-border);
+    border-radius: 8px;
+}
+
+.ember-result-icon svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ember-result.selected .ember-result-icon {
+    color: var(--ember-accent);
+    border-color: color-mix(in srgb, var(--ember-accent) 45%, transparent);
+}
+
+.ember-result-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.ember-result-title,
+.ember-result-context {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ember-result-title {
+    font-size: 0.92rem;
+    font-weight: 550;
+}
+
+.ember-icon-api + .ember-result-text .ember-result-title {
+    font-family: var(--font-stack--monospace);
+    font-size: 0.86rem;
+}
+
+.ember-result-context {
+    font-size: 0.76rem;
     color: var(--color-foreground-muted);
 }
 
-article dl.field-list > dd {
-    margin-bottom: 0.75rem;
+.ember-result mark {
+    color: var(--color-brand-content);
+    font-weight: 700;
+    background: none;
+}
+
+.ember-result-kind {
+    flex: none;
+    padding: 0 0.45rem;
+    font-size: 0.66rem;
+    line-height: 1.6;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-foreground-muted);
+    border: 1px solid var(--ember-border);
+    border-radius: 999px;
+}
+
+.ember-result-enter {
+    flex: none;
+    color: var(--color-foreground-muted);
+    opacity: 0;
+}
+
+.ember-result.selected .ember-result-enter {
+    opacity: 1;
+}
+
+.ember-result-all {
+    margin-top: 0.35rem;
+}
+
+.ember-result-empty {
+    margin: 0;
+    padding: 1.5rem 1rem 0.75rem;
+    text-align: center;
+    color: var(--color-foreground-muted);
+}
+
+.ember-search-footer {
+    display: flex;
+    gap: 1.25rem;
+    padding: 0.6rem 1.1rem;
+    font-size: 0.74rem;
+    color: var(--color-foreground-muted);
+    background: var(--color-background-secondary);
+    border-top: 1px solid var(--ember-border);
+}
+
+.ember-search-footer kbd + kbd {
+    margin-left: 0.2rem;
+}
+
+.ember-search-footer kbd {
+    margin-right: 0.3rem;
+}
+
+/* ---------- Theme switch ---------- */
+
+/* The new theme is revealed by a growing circle (static/ember.js), not by a cross-fade */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+/* ---------- API reference ---------- */
+
+body {
+    --ember-border-soft: color-mix(in srgb, var(--ember-border) 65%, transparent);
+}
+
+/* Namespace, guide and source of a module */
+article .ember-api-meta ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.75rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+article .ember-api-meta li {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+article .ember-api-meta strong {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-foreground-muted);
+}
+
+/* A section that holds declarations is a module interface, such as ember.ecs, or one of its
+   partitions, such as ember.ecs:world */
+article section:has(> dl.cpp) > h2,
+article section:has(> dl.cpp) > h3 {
+    font-family: var(--font-stack--monospace);
+    letter-spacing: -0.02em;
+}
+
+article section:has(> dl.cpp) > h2 {
+    font-size: 1.3em;
+}
+
+article section:has(> dl.cpp) > h3 {
+    font-size: 1.1em;
+}
+
+article section:has(> dl.cpp) > h2::before,
+article section:has(> dl.cpp) > h3::before {
+    content: "Interface";
+    display: block;
+    margin-bottom: 0.4rem;
+    font-family: var(--font-stack);
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-brand-primary);
+}
+
+/* Signatures: the declared name stands out, the rest is quiet */
+article dl.cpp dt.sig {
+    font-weight: 400;
+}
+
+article dl.cpp dt .sig-name:not(.ember-name) {
+    color: inherit;
+}
+
+article dl.cpp dt .ember-name {
+    font-weight: 700;
+}
+
+/* Types in signatures link to their declarations without looking like links in the text */
+article dl.cpp dt a.reference {
+    color: var(--color-api-pre-name);
+    text-decoration: none;
+}
+
+article dl.cpp dt a.reference:hover {
+    color: var(--color-link--hover);
+    text-decoration: underline;
+}
+
+/* A declaration at the top of a section is a card: the signature is its header, the
+   description and the members are its body */
+article section > dl.cpp {
+    margin: 1rem 0 1.5rem;
+    overflow: hidden;
+    background: var(--color-background-primary);
+    border: 1px solid var(--ember-border);
+    border-radius: var(--ember-radius);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+article section > dl.cpp:hover {
+    border-color: var(--color-foreground-border);
+}
+
+article section > dl.cpp:has(> dt:target) {
+    border-color: var(--ember-accent);
+    box-shadow: 0 0 0 3px var(--ember-glow);
+}
+
+article section > dl.cpp > dt.sig {
+    margin: 0;
+    padding: 0.75rem 1.1rem;
+    text-indent: 0;
+    font-size: 0.9em;
+    background: var(--color-api-background) !important;
+    border-bottom: 1px solid var(--ember-border);
+    border-radius: 0;
+}
+
+article section > dl.cpp > dt .ember-name {
+    font-size: 1.12em;
+}
+
+article section > dl.cpp > dd {
+    margin: 0 !important;
+    padding: 0.85rem 1.25rem 0.35rem;
+}
+
+/* The kind of the declaration, at the right of its header */
+article .ember-kind {
+    float: right;
+    margin: 0.15rem 0 0 1rem;
+    padding: 0 0.55rem;
+    font-family: var(--font-stack);
+    font-size: 0.66rem;
+    font-weight: 600;
+    line-height: 1.7;
+    letter-spacing: 0.06em;
+    text-indent: 0;
+    text-transform: uppercase;
+    color: var(--ember-kind-color);
+    background: color-mix(in srgb, var(--ember-kind-color) 14%, transparent);
+    border-radius: 999px;
+}
+
+article .ember-kind-class,
+article .ember-kind-struct,
+article .ember-kind-union {
+    --ember-kind-color: var(--color-brand-primary);
+}
+
+article .ember-kind-function {
+    --ember-kind-color: var(--ember-kind-function);
+}
+
+article .ember-kind-enum {
+    --ember-kind-color: var(--ember-kind-enum);
+}
+
+article .ember-kind-concept,
+article .ember-kind-type,
+article .ember-kind-variable {
+    --ember-kind-color: var(--color-foreground-muted);
+}
+
+/* "Public Functions", "Values" and the like: a band across the card above its members */
+article section > dl.cpp > dd p.rubric,
+article section > dl.cpp > dd > p:has(+ dl.enumerator) {
+    margin: 1rem -1.25rem 0;
+    padding: 0.4rem 1.25rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-foreground-muted);
+    background: var(--color-background-secondary);
+    border-top: 1px solid var(--ember-border);
+    border-bottom: 1px solid var(--ember-border);
+}
+
+article section > dl.cpp > dd > p:has(+ dl.enumerator) em {
+    font-style: normal;
+}
+
+/* Members: rows divided by thin lines */
+article dl.cpp dl.cpp {
+    margin: 0;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--ember-border-soft);
+}
+
+article dl.cpp dl.cpp:last-child {
+    border-bottom: 0;
+}
+
+article dl.cpp dl.cpp > dt.sig {
+    margin: 0 -0.5rem;
+    padding: 0.2rem 0.5rem 0.2rem 2.5rem;
+    text-indent: -2rem;
+    font-size: 0.86em;
+    background: transparent;
+    border-radius: 6px;
+}
+
+article dl.cpp dl.cpp > dt.sig:hover {
+    background: transparent;
+}
+
+article dl.cpp dl.cpp > dt.sig:target {
+    background: color-mix(in srgb, var(--ember-accent) 12%, transparent) !important;
+    box-shadow: inset 3px 0 0 var(--ember-accent);
+}
+
+article dl.cpp dl.cpp > dd {
+    margin: 0.3rem 0 0 1.5rem !important;
+    font-size: 0.95em;
+    color: var(--color-foreground-secondary);
+}
+
+article dl.cpp dl.cpp > dd > :last-child {
+    margin-bottom: 0;
+}
+
+/* Values of an enum fill columns; a value with a description takes a whole row */
+article section > dl.cpp > dd:has(> dl.enumerator) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    column-gap: 1rem;
+}
+
+article section > dl.cpp > dd:has(> dl.enumerator) > :not(dl.enumerator),
+article section > dl.cpp > dd > dl.enumerator:has(> dd > *) {
+    grid-column: 1 / -1;
+}
+
+article section > dl.cpp > dd > dl.enumerator:not(:has(> dd > *)) {
+    padding: 0.35rem 0;
+    border-bottom: 0;
+}
+
+article dl.enumerator > dd:empty {
+    display: none;
+}
+
+/* "Parameters", "Returns": labels in a column at the left */
+article dl.cpp dl.field-list {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.4rem 1.25rem;
+    margin: 0.75rem 0;
+}
+
+article dl.cpp dl.field-list > dt {
+    margin: 0;
+    padding-top: 0.2rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-foreground-muted);
+}
+
+article dl.cpp dl.field-list > dt .colon {
+    display: none;
+}
+
+article dl.cpp dl.field-list > dd {
+    margin: 0 !important;
+}
+
+article dl.cpp dl.field-list > dd p {
+    margin: 0;
+}
+
+article dl.cpp dl.field-list > dd > ul {
+    margin: 0 !important;
+    padding: 0;
+    list-style: none;
+}
+
+article dl.cpp dl.field-list > dd > ul > li + li {
+    margin-top: 0.3rem;
 }
 
 /* ---------- Landing page ---------- */
@@ -416,13 +1142,71 @@ body {
 
 /* Furo removes the side padding of every container, so this needs the same weight */
 article[role="main"] .ember-hero.container {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 2rem;
+    align-items: center;
     margin: 0 0 2.5rem;
     padding: 2.25rem 2.5rem;
+    overflow: hidden;
     border: 1px solid var(--ember-border);
     border-radius: 14px;
     background:
-        radial-gradient(circle at 100% 0%, var(--ember-glow), transparent 55%),
+        radial-gradient(circle at 88% 45%, var(--ember-glow), transparent 40%),
         linear-gradient(160deg, var(--ember-hero-from), var(--ember-hero-to));
+}
+
+article .ember-hero > * {
+    grid-column: 1;
+}
+
+article .ember-hero > .ember-hero-flame {
+    position: relative;
+    z-index: 1;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    width: 8.5rem;
+    height: 8.5rem;
+    margin-right: 0.5rem;
+    filter: drop-shadow(0 0 22px rgba(242, 89, 18, 0.45));
+    animation: ember-glow 3s ease-in-out infinite alternate;
+}
+
+@keyframes ember-glow {
+    to { filter: drop-shadow(0 0 38px rgba(242, 89, 18, 0.65)); }
+}
+
+/* Two clouds of sparks above the flame, half a cycle apart */
+article .ember-hero::before,
+article .ember-hero::after {
+    content: "";
+    position: absolute;
+    right: 7.25rem;
+    top: 45%;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #ffb07a;
+    box-shadow:
+        20px 12px 0 -1px #f25912,
+        -24px 34px 0 0 #ffb07a,
+        32px 46px 0 -1px #ff7a3d,
+        -12px 64px 0 -1px #f25912,
+        8px 80px 0 0 #ffb07a;
+    opacity: 0;
+    animation: ember-hero-rise 4s linear infinite;
+}
+
+article .ember-hero::after {
+    right: 6rem;
+    animation-delay: 2s;
+}
+
+@keyframes ember-hero-rise {
+    0% { transform: translateY(30px); opacity: 0; }
+    20% { opacity: 0.9; }
+    100% { transform: translateY(-110px); opacity: 0; }
 }
 
 article[role="main"] .ember-actions.container {
@@ -436,11 +1220,11 @@ article .ember-actions p {
     margin: 0;
 }
 
-article .ember-hero > p:first-child {
+article .ember-hero > p {
     margin-top: 0;
     font-size: 1.3rem;
     line-height: 1.55;
-    max-width: 38em;
+    max-width: 34em;
 }
 
 article .ember-hero .sd-btn {
@@ -459,6 +1243,19 @@ article .ember-hero .sd-btn-outline-primary {
 article .ember-hero .sd-btn-outline-primary:hover {
     border-color: var(--ember-accent) !important;
     color: var(--ember-accent) !important;
+}
+
+@media (max-width: 40em) {
+    article[role="main"] .ember-hero.container {
+        display: block;
+        padding: 1.75rem 1.5rem;
+    }
+
+    article .ember-hero > .ember-hero-flame,
+    article .ember-hero::before,
+    article .ember-hero::after {
+        display: none;
+    }
 }
 
 /* Cards */
@@ -480,10 +1277,22 @@ article .sd-card-body {
 }
 
 article .sd-card-title {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
     color: var(--color-foreground-primary);
     font-size: 1.02em;
     font-weight: 700;
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.5rem;
+}
+
+article .ember-card-icon {
+    flex: none;
+    box-sizing: content-box;
+    padding: 0.4rem;
+    fill: var(--ember-accent);
+    background: color-mix(in srgb, var(--ember-accent) 13%, transparent);
+    border-radius: 8px;
 }
 
 article .sd-card-text,
@@ -491,4 +1300,19 @@ article .sd-card-body p {
     color: var(--color-foreground-secondary);
     font-size: 0.92em;
     line-height: 1.55;
+}
+
+/* ---------- Motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+    .ember-sparks,
+    article .ember-hero::before,
+    article .ember-hero::after {
+        display: none;
+    }
+
+    article .ember-hero > .ember-hero-flame,
+    .ember-search-panel {
+        animation: none;
+    }
 }

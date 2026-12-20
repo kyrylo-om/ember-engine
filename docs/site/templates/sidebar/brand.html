@@ -1,0 +1,15 @@
+{#- The logo with rising sparks, the name, the version and what Ember is. The sparks are drawn
+    by static/ember.css. -#}
+<a class="sidebar-brand ember-brand" href="{{ pathto(master_doc) }}">
+  <span class="ember-brand-mark" aria-hidden="true">
+    <img class="ember-brand-flame" src="{{ logo_url }}" alt="">
+    <span class="ember-sparks"><i></i><i></i><i></i><i></i><i></i></span>
+  </span>
+  <span class="ember-brand-text">
+    <span class="ember-brand-title">
+      <span class="sidebar-brand-text">{{ project }}</span>
+      <span class="ember-brand-version">v{{ release }}</span>
+    </span>
+    <span class="ember-brand-tagline">2D game framework in C++26</span>
+  </span>
+</a>

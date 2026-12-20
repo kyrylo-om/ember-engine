@@ -11,7 +11,9 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 
+from docutils import nodes
 from sphinx import addnodes
+from sphinx_design.icons import get_octicon
 
 root = Path(__file__).resolve().parents[2]
 site = Path(__file__).resolve().parent
@@ -23,13 +25,17 @@ from ember_pygments import EmberCppLexer
 project = "Ember"
 author = "The Ember team"
 copyright = "2026, The Ember team"
-release = re.search(r"VERSION (\S+)", (root / "CMakeLists.txt").read_text()).group(1)
+# The version of the project, not the CMake version that cmake_minimum_required names
+release = re.search(
+    r"project\([^)]*VERSION ([\d.]+)", (root / "CMakeLists.txt").read_text()
+).group(1)
 
 extensions = [
     "breathe",
     "myst_parser",
     "sphinx_copybutton",
     "sphinx_design",
+    "sphinxcontrib.mermaid",
 ]
 
 exclude_patterns = ["build.sh", "Doxyfile"]
@@ -37,6 +43,27 @@ exclude_patterns = ["build.sh", "Doxyfile"]
 # Markdown pages with ::: fences for directives, and anchors for links to headings
 myst_enable_extensions = ["colon_fence", "deflist"]
 myst_heading_anchors = 3
+# ```mermaid fences are diagrams, as on GitHub
+myst_fence_as_directive = ["mermaid"]
+
+# Diagrams are drawn in the browser. static/ember.css gives them the colors of the theme, so
+# both themes use the neutral base theme and the font of the text.
+mermaid_init_config = {
+    "startOnLoad": False,
+    "fontFamily": "-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif",
+    "themeVariables": {"fontSize": "14px"},
+    "flowchart": {
+        "curve": "basis",
+        "padding": 10,
+        "nodeSpacing": 28,
+        "rankSpacing": 32,
+        "diagramPadding": 8,
+    },
+}
+mermaid_light_theme = "base"
+mermaid_dark_theme = "base"
+mermaid_height = "auto"
+mermaid_fullscreen = False
 
 primary_domain = "cpp"
 highlight_language = "cpp"
@@ -110,7 +137,7 @@ light_colors = {
     "color-code-background": "#f7f3fc",
     "color-code-foreground": "#211832",
     "color-highlighted-background": "#ffe3d4",
-    "color-highlight-on-target": "#ffe3d4",
+    "color-highlight-on-target": "#fbf6ff",
     "color-api-background": "#f4eff9",
     "color-api-background-hover": "#ebe3f5",
     "color-api-overall": "#6b5f80",
@@ -128,6 +155,12 @@ light_colors = {
     "ember-hero-from": "#fff4ed",
     "ember-hero-to": "#f0e9f8",
     "ember-glow": "#f2591218",
+    "ember-node": "#ffffff",
+    "ember-node-border": "#b8aecb",
+    "ember-node-accent": "#fff0e8",
+    "ember-cluster": "#f7f3fc",
+    "ember-kind-function": "#5c3e94",
+    "ember-kind-enum": "#8a5a00",
     "color-admonition-title--note": "#5c3e94",
     "color-admonition-title-background--note": "#5c3e9426",
     "color-admonition-title--tip": "#5c3e94",
@@ -176,7 +209,7 @@ dark_colors = {
     "color-code-background": "#160f22",
     "color-code-foreground": "#ede6f5",
     "color-highlighted-background": "#412b6b",
-    "color-highlight-on-target": "#412b6b",
+    "color-highlight-on-target": "#271c3b",
     "color-api-background": "#2a1f40",
     "color-api-background-hover": "#412b6b",
     "color-api-overall": "#9d90b3",
@@ -197,6 +230,12 @@ dark_colors = {
     "ember-hero-from": "#2a1a30",
     "ember-hero-to": "#211832",
     "ember-glow": "#f2591230",
+    "ember-node": "#2a1f40",
+    "ember-node-border": "#5c3e94",
+    "ember-node-accent": "#3a1f26",
+    "ember-cluster": "#1d1530",
+    "ember-kind-function": "#b99ae8",
+    "ember-kind-enum": "#ffcb6b",
     "color-admonition-title--note": "#a88be0",
     "color-admonition-title-background--note": "#5c3e944d",
     "color-admonition-title--tip": "#a88be0",
@@ -227,6 +266,15 @@ html_theme_options = {
             "class": "",
         },
     ],
+}
+
+# Icons of the sections of the navigation, from the Octicons that sphinx-design includes
+section_icons = {
+    "Getting started": "rocket",
+    "Concepts": "light-bulb",
+    "Guides": "book",
+    "Examples": "play",
+    "Reference": "code-square",
 }
 
 # Modules in the order of their layers, see engine/README.md
@@ -360,8 +408,11 @@ def module_page(name, folder, declarations):
         f"# ember.{name}\n",
         leading_comment(primary.read_text()) + "\n",
         f"```cpp\nimport ember.{name};\n```\n",
-        f"Namespace: `{namespace}`. Guide: {{doc}}`/{module_guides[name]}`. "
-        f"Source: [`{source}/`]({repository}/tree/main/{source}).\n",
+        ":::{container} ember-api-meta\n"
+        f"- **Namespace** `{namespace}`\n"
+        f"- **Guide** {{doc}}`/{module_guides[name]}`\n"
+        f"- **Source** [`{source}/`]({repository}/tree/main/{source})\n"
+        ":::\n",
     ]
     files = [primary] + sorted(p for p in folder.glob("*.cppm") if p != primary)
     lines += [file_section(p, 2, declarations) for p in files if declarations[p.name]]
@@ -451,12 +502,105 @@ def tidy_contents_entries(app, doctree):
                 signature["_toc_name"] = signature["_toc_name"].split("::")[-1]
 
 
+# The label in the header of a declaration, by its object type in the C++ domain
+declaration_kinds = {
+    "class": "class",
+    "struct": "struct",
+    "union": "union",
+    "concept": "concept",
+    "enum": "enum",
+    "enum-class": "enum",
+    "enum-struct": "enum",
+    "function": "function",
+    "var": "variable",
+    "type": "type",
+}
+
+# Keywords in front of a name that only repeat the label, by object type
+kind_keywords = {
+    "class": {"class"},
+    "struct": {"struct"},
+    "union": {"union"},
+    "concept": {"concept"},
+    "enum": {"enum"},
+    "enum-class": {"enum", "class"},
+    "enum-struct": {"enum", "struct"},
+    "enumerator": {"enumerator"},
+}
+
+
+def tidy_signature(signature, objtype):
+    """Removes the namespace and the keywords that repeat the kind in front of the name of a
+    signature, and marks the name, so it stands out in the header."""
+    names = list(signature.findall(addnodes.desc_name))
+    if not names:
+        return
+    # In a template the parameters come first, so the declared name is the last one
+    name = names[-1]
+    name["classes"].append("ember-name")
+    parent = name.parent
+    keywords = kind_keywords.get(objtype, set())
+    removed, spaces = [], []
+    for node in reversed(parent.children[: parent.index(name)]):
+        if isinstance(node, addnodes.desc_addname):
+            removed.append(node)
+        elif isinstance(node, addnodes.desc_sig_space):
+            spaces.append(node)
+        elif isinstance(node, addnodes.desc_sig_keyword) and node.astext() in keywords:
+            removed += spaces + [node]
+            spaces = []
+        else:
+            break
+    for node in removed:
+        parent.remove(node)
+
+
+def tidy_declarations(app, doctree):
+    """Gives every declaration at the top of a section a label with its kind, such as struct
+    or function, in place of the keywords and the namespace in front of its name. The page
+    states the namespace once at the top."""
+    for description in doctree.findall(addnodes.desc):
+        if description.get("domain") != "cpp":
+            continue
+        objtype = description.get("objtype")
+        parent = description.parent
+        while parent is not None and not isinstance(parent, addnodes.desc):
+            parent = parent.parent
+        top_level = parent is None
+        for signature in description.children:
+            if not isinstance(signature, addnodes.desc_signature):
+                continue
+            tidy_signature(signature, objtype)
+            if top_level and objtype in declaration_kinds:
+                label = declaration_kinds[objtype]
+                signature.insert(
+                    0, nodes.inline("", label, classes=["ember-kind", f"ember-kind-{label}"])
+                )
+
+
+def add_section_icons(app, pagename, templatename, context, doctree):
+    """Puts an icon in front of the caption of every section of the navigation."""
+    tree = context.get("furo_navigation_tree")
+    if not tree:
+        return
+    for caption, icon in section_icons.items():
+        svg = get_octicon(icon, height="1.1em", classes=["ember-section-icon"])
+        tree = tree.replace(
+            f'<span class="caption-text">{caption}</span>',
+            f'<span class="caption-text">{svg}{caption}</span>',
+        )
+    context["furo_navigation_tree"] = tree
+
+
 def setup(app):
     app.add_lexer("cpp", EmberCppLexer)
     app.add_lexer("c++", EmberCppLexer)
     app.connect("builder-inited", generate_api_pages)
     # Sphinx collects the entries at the default priority 500
     app.connect("doctree-read", tidy_contents_entries, priority=400)
+    app.connect("doctree-read", tidy_declarations)
+    # After Furo, which builds the navigation in the same event at the default priority
+    app.connect("html-page-context", add_section_icons, priority=900)
     # First in the list, so the warning is dropped before -W counts it as an error
     for handler in logging.getLogger("sphinx").handlers:
         handler.filters.insert(0, FunctionPointerMembers())

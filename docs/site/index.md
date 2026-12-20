@@ -5,6 +5,8 @@ hide-toc: true
 # Ember
 
 ::::{container} ember-hero
+<img class="ember-hero-flame" src="_static/logo.svg" alt="" aria-hidden="true">
+
 A minimalistic 2D game framework in modern C++26. A game is an ordinary C++ program: it
 creates an application, adds plugins and its own systems, and runs.
 
@@ -48,62 +50,62 @@ This is a complete game, a ball that the keys move around the window. The
 ::::{grid} 1 2 2 3
 :gutter: 3
 
-:::{grid-item-card} Entities and components
+:::{grid-item-card} {octicon}`stack;1.1em;ember-card-icon` Entities and components
 :link: concepts/ecs
 :link-type: doc
 Plain structs as components, views with structured bindings, resources for services and
 deferred commands.
 :::
 
-:::{grid-item-card} Parallel systems
+:::{grid-item-card} {octicon}`workflow;1.1em;ember-card-icon` Parallel systems
 :link: concepts/systems
 :link-type: doc
 Systems that declare what they read and write run in parallel on a thread pool built on
 `std::execution`.
 :::
 
-:::{grid-item-card} Rendering
+:::{grid-item-card} {octicon}`image;1.1em;ember-card-icon` Rendering
 :link: guides/rendering
 :link-type: doc
 Sprites and shapes in layers, a camera that moves, rotates and zooms, and culling of
 everything off screen.
 :::
 
-:::{grid-item-card} Physics
+:::{grid-item-card} {octicon}`zap;1.1em;ember-card-icon` Physics
 :link: guides/physics
 :link-type: doc
 Rigid bodies with box and circle colliders, collision and trigger events and ray casts,
 simulated by Box2D.
 :::
 
-:::{grid-item-card} Particles
+:::{grid-item-card} {octicon}`sparkle-fill;1.1em;ember-card-icon` Particles
 :link: guides/particles
 :link-type: doc
 Emitters as components, simulated with `std::simd` and, for very many particles, on
 several threads.
 :::
 
-:::{grid-item-card} Assets and scenes
+:::{grid-item-card} {octicon}`package;1.1em;ember-card-icon` Assets and scenes
 :link: guides/assets
 :link-type: doc
 Files embedded with `#embed` or read from disk, and scenes saved as JSON through C++26
 static reflection.
 :::
 
-:::{grid-item-card} Debug tools
+:::{grid-item-card} {octicon}`tools;1.1em;ember-card-icon` Debug tools
 :link: guides/debug
 :link-type: doc
 A window with the entities, an inspector, statistics, the log and a console, built with
 Dear ImGui.
 :::
 
-:::{grid-item-card} C++26 throughout
+:::{grid-item-card} {octicon}`code;1.1em;ember-card-icon` C++26 throughout
 :link: concepts/modern-cpp
 :link-type: doc
 Modules, `import std`, contracts, reflection, `#embed`, `std::simd` and `std::execution`.
 :::
 
-:::{grid-item-card} Examples
+:::{grid-item-card} {octicon}`play;1.1em;ember-card-icon` Examples
 :link: examples/index
 :link-type: doc
 A small game on every module and demos of single features, each explained step by step.
@@ -116,7 +118,7 @@ A small game on every module and demos of single features, each explained step b
   [your first game](getting-started/first-game.md).
 - **Want to understand how it works?** Start with [the architecture](concepts/architecture.md)
   and [the application](concepts/application.md).
-- **Looking for a function?** Use the search box, or open the
+- **Looking for a function?** Press <kbd>Ctrl</kbd> <kbd>K</kbd> to search, or open the
   [API reference](api/index.md) of a module.
 
 ```{toctree}

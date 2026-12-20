@@ -48,20 +48,31 @@ struct EnemiesPlugin
 Every frame is split into stages, and every system belongs to one. Within a stage, systems run
 in the order they were added.
 
-```text
- Startup ─────────────────────────────────────────── once, before the first frame
-    │
-    ▼
- ┌─▶ PreUpdate      read the keyboard and mouse
- │   FixedUpdate    0 to 5 times, every 1/60 s of game time: physics
- │   Update         game logic, particles
- │   PostUpdate     camera, shapes to draw, cleanup
- │   PreRender      start the frame image
- │   Render         sprites, particles, overlay
- └── PostRender     show the image on the screen
-    │
-    ▼  (after an exit is requested)
- Shutdown ────────────────────────────────────────── once, after the last frame
+```mermaid
+flowchart TB
+    startup(["<b>Startup</b><br>once, before the first frame"]):::accent
+    subgraph frame ["Every frame"]
+        direction LR
+        subgraph simulate ["Update the game"]
+            direction TB
+            pre["<b>PreUpdate</b><br>keyboard and mouse"]
+            fixed["<b>FixedUpdate</b><br>physics, 0 to 5 times"]
+            update["<b>Update</b><br>game logic, particles"]
+            post["<b>PostUpdate</b><br>camera, shapes, cleanup"]
+            pre --> fixed --> update --> post
+        end
+        subgraph draw ["Draw the frame"]
+            direction TB
+            prerender["<b>PreRender</b><br>start the frame image"]
+            render["<b>Render</b><br>sprites, particles, overlay"]
+            postrender["<b>PostRender</b><br>show the image"]
+            prerender --> render --> postrender
+        end
+        simulate --> draw
+    end
+    shutdown(["<b>Shutdown</b><br>once, after the last frame"]):::accent
+    startup --> frame -- exit requested --> shutdown
+    classDef accent stroke-width:2px
 ```
 
 | Stage         | Runs                          | Typical systems                                  |
@@ -98,11 +109,11 @@ Physics must advance by the same step every time to stay stable, but frames take
 times. `FixedUpdate` therefore runs a whole number of fixed steps per frame, and the time that
 is not enough for a full step is kept for the next frame:
 
-```text
- frame time   10.0 ms   20.0 ms   12.0 ms   16.7 ms
- steps             0         1         1         1
- kept         10.0 ms   13.3 ms    8.6 ms    8.6 ms      (step = 16.7 ms)
-```
+| With a step of 16.7 ms | Frame 1 | Frame 2 | Frame 3 | Frame 4 |
+|------------------------|--------:|--------:|--------:|--------:|
+| Frame time             | 10.0 ms | 20.0 ms | 12.0 ms | 16.7 ms |
+| Fixed steps            |       0 |       1 |       1 |       1 |
+| Time kept              | 10.0 ms | 13.3 ms |  8.6 ms |  8.6 ms |
 
 So the simulation advances by the same total time as the real clock. At most
 `max_fixed_steps` (5) steps run in one frame; time beyond that is dropped, so one slow frame

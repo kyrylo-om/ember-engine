@@ -52,15 +52,26 @@ conflict.
 
 The scheduler groups neighbouring systems of a stage into batches, keeping their order:
 
-```text
- systems in the order they were added           batches
-
- A  reads Time, writes Transform           ┐
- B  reads Time, writes Lifetime            ┘    batch 1: A and B in parallel
- C  reads Transform                        ─    batch 2: C, because A writes Transform
- D  (no access declared)                   ─    batch 3: D alone
- E  reads Time, writes Score               ─    batch 4: E
+```mermaid
+flowchart LR
+    subgraph b1 ["Batch 1: in parallel"]
+        direction TB
+        A["<b>A</b><br>reads Time<br>writes Transform"]
+        B["<b>B</b><br>reads Time<br>writes Lifetime"]
+    end
+    subgraph b2 ["Batch 2"]
+        C["<b>C</b><br>reads Transform,<br>which A writes"]
+    end
+    subgraph b3 ["Batch 3: alone"]
+        D["<b>D</b><br>no access declared"]
+    end
+    subgraph b4 ["Batch 4"]
+        E["<b>E</b><br>reads Time<br>writes Score"]
+    end
+    b1 --> b2 --> b3 --> b4
 ```
+
+The systems were added in the order A, B, C, D, E.
 
 Going through the systems in order, a system joins the current batch if it declares its access
 and conflicts with no system in it. Otherwise it starts the next batch. So a system still runs

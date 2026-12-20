@@ -5,19 +5,27 @@ plugins to an application, and writes its own components and systems.
 
 ## Layers
 
-```text
-                     your game
-                         │
-       ┌─────────────────┴──────────────────┐
-   services                              systems
-   platform · assets · debug             physics · particles · render
-       └─────────────────┬──────────────────┘
-                       core       application, main loop, scheduler, events, log, threads
-                         │
-                        ecs       entities, components, views, resources, commands
-                         │
-                      common      Vec2, Rect, Color, handles, reflection helpers, JSON
+```mermaid
+flowchart TB
+    game(["Your game"]):::accent
+    subgraph services ["Services"]
+        direction LR
+        platform ~~~ assets ~~~ debug
+    end
+    subgraph systems ["Systems"]
+        direction LR
+        physics ~~~ particles ~~~ render
+    end
+    core["<b>core</b><br>application, main loop, scheduler, events, log, threads"]
+    ecs["<b>ecs</b><br>entities, components, views, resources, commands"]
+    common["<b>common</b><br>Vec2, Rect, Color, handles, reflection helpers, JSON"]
+    game --> services & systems
+    services & systems --> core
+    core --> ecs --> common
+    classDef accent stroke-width:2px
 ```
+
+Each arrow points to the layer a module depends on.
 
 Lower layers know nothing about higher ones. **Services** own resources that other code
 calls, such as the window or the loaded textures. **Systems** run every frame over
