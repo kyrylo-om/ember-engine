@@ -7,6 +7,7 @@ import std;
 
 using ember::core::Application;
 using ember::debug::Console;
+using ember::debug::DebugOverlay;
 using ember::debug::DebugPlugin;
 using ember::ecs::Entity;
 using ember::ecs::World;
@@ -50,4 +51,39 @@ TEST_CASE("inspect reports an unknown name")
 
     REQUIRE_FALSE(result.has_value());
     CHECK(result.error() == "no entity named 'nobody'");
+}
+
+TEST_CASE("the plugin applies the UI scale of the settings")
+{
+    Application app{ember::core::ApplicationConfig{}};
+    app.add_plugin(DebugPlugin{.settings = {.is_terminal_enabled = false, .ui_scale = 2.0f}});
+
+    CHECK(app.world().resource<DebugOverlay>().ui_scale() == 2.0f);
+}
+
+TEST_CASE("ui_scale shows and sets the scale of the overlay")
+{
+    Application app{ember::core::ApplicationConfig{}};
+    app.add_plugin(debug_plugin);
+    World& world = app.world();
+    auto& console = world.resource<Console>();
+
+    REQUIRE(console.execute(world, "ui_scale 1.5").has_value());
+
+    const auto result = console.execute(world, "ui_scale");
+    REQUIRE(result.has_value());
+    CHECK(*result == "1.5");
+}
+
+TEST_CASE("ui_scale rejects a factor that is not a positive number")
+{
+    Application app{ember::core::ApplicationConfig{}};
+    app.add_plugin(debug_plugin);
+    World& world = app.world();
+    auto& console = world.resource<Console>();
+
+    CHECK_FALSE(console.execute(world, "ui_scale big").has_value());
+    CHECK_FALSE(console.execute(world, "ui_scale 0").has_value());
+    CHECK_FALSE(console.execute(world, "ui_scale 2x").has_value());
+    CHECK(world.resource<DebugOverlay>().ui_scale() == 1.0f);
 }

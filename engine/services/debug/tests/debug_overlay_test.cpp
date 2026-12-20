@@ -87,3 +87,15 @@ TEST_CASE("hiding the overlay takes the focus from the console")
     CHECK_FALSE(overlay.is_visible());
     CHECK_FALSE(overlay.is_console_focused());
 }
+
+TEST_CASE("the UI scale starts at one and ignores factors that are not positive")
+{
+    DebugOverlay overlay{10};
+    CHECK(overlay.ui_scale() == 1.0f);
+
+    overlay.set_ui_scale(2.0f);
+    overlay.set_ui_scale(0.0f);
+    overlay.set_ui_scale(-1.0f);
+
+    CHECK(overlay.ui_scale() == 2.0f);
+}

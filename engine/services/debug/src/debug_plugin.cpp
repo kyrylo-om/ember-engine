@@ -85,6 +85,25 @@ CommandResult run_log_level(ecs::World&, std::span<const std::string_view> argum
     return std::unexpected{std::string{"usage: log_level <trace|debug|info|warning|error>"}};
 }
 
+CommandResult run_ui_scale(ecs::World& world, std::span<const std::string_view> arguments)
+{
+    auto& overlay = world.resource<DebugOverlay>();
+    if (arguments.empty())
+    {
+        return std::format("{}", overlay.ui_scale());
+    }
+    float scale = 0.0f;
+    const std::string_view text = arguments.front();
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), scale);
+    if (arguments.size() != 1 || error != std::errc{} || end != text.data() + text.size() ||
+        !(scale > 0.0f))
+    {
+        return std::unexpected{std::string{"usage: ui_scale [factor greater than zero]"}};
+    }
+    overlay.set_ui_scale(scale);
+    return std::string{};
+}
+
 std::vector<EntitySummary> summarize_named_entities(const ecs::World& world)
 {
     std::vector<EntitySummary> summaries{};
@@ -113,6 +132,8 @@ void DebugPlugin::build(core::Application& app) const
                         run_inspect);
     console.add_command("log_level", "log_level <level>: sets the lowest level of written logs",
                         run_log_level);
+    console.add_command("ui_scale", "ui_scale [factor]: shows or sets the scale of the overlay",
+                        run_ui_scale);
     if (settings.is_terminal_enabled)
     {
         console.start_terminal();
@@ -121,6 +142,7 @@ void DebugPlugin::build(core::Application& app) const
 
     DebugOverlay overlay{settings.max_log_lines};
     overlay.set_visible(settings.is_visible);
+    overlay.set_ui_scale(settings.ui_scale);
     world.insert_resource(std::move(overlay));
 
     app.add_system(core::Stage::PreUpdate, "debug.update",

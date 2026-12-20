@@ -26,6 +26,9 @@ struct DebugSettings
     std::size_t max_log_lines = 200;
     /// Whether the outlines of all colliders are drawn while the overlay is shown.
     bool are_colliders_outlined = true;
+    /// Factor that the text, rows and panels of the overlay are scaled by, for example 2 on
+    /// a high-resolution screen. Integer factors keep the built-in font sharp.
+    float ui_scale = 1.0f;
 };
 
 /// Adds the debug overlay, the console and the inspector.
@@ -37,7 +40,8 @@ struct DebugSettings
 /// - `entities`: lists the entities with a name;
 /// - `inspect <name>`: selects an entity by name and lists its components with the values
 ///   of their fields;
-/// - `log_level <trace|debug|info|warning|error>`: sets the lowest level of written logs.
+/// - `log_level <trace|debug|info|warning|error>`: sets the lowest level of written logs;
+/// - `ui_scale [factor]`: shows or sets the scale of the overlay.
 ///
 /// Its systems:
 /// - `Stage::PreUpdate`: show or hide the overlay with `DebugSettings::toggle_key` and run

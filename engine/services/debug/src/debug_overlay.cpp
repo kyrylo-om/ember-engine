@@ -28,6 +28,14 @@ constexpr float input_height = 28.0f;
 constexpr std::size_t console_input_size = 256;
 constexpr float milliseconds_per_second = 1000.0f;
 
+// Values of raygui's default style that the UI scale multiplies. The text size is the height of
+// the built-in font, so integer scales keep the font sharp.
+constexpr float gui_text_size = 10.0f;
+constexpr float gui_text_spacing = 1.0f;
+constexpr float gui_text_box_padding = 4.0f;
+constexpr float gui_scroll_bar_width = 12.0f;
+constexpr float gui_scroll_speed = 12.0f;
+
 std::string_view level_name(core::LogLevel level)
 {
     switch (level)
@@ -46,10 +54,9 @@ std::string_view level_name(core::LogLevel level)
     return "";
 }
 
-::Rectangle row(::Rectangle panel, float index)
+int scaled_style(float value, float scale)
 {
-    return {panel.x + margin, panel.y + panel_header_height + index * row_height,
-            panel.width - 2.0f * margin, row_height};
+    return std::max(1, static_cast<int>(std::lround(value * scale)));
 }
 
 } // namespace
@@ -57,6 +64,7 @@ std::string_view level_name(core::LogLevel level)
 struct DebugOverlay::State
 {
     std::size_t max_log_lines = 0;
+    float ui_scale = 1.0f;
     bool is_visible = false;
     bool is_console_focused = false;
     std::array<char, console_input_size> console_input{};
@@ -79,11 +87,33 @@ struct DebugOverlay::State
         }
     }
 
+    float scaled(float length) const
+    {
+        return length * ui_scale;
+    }
+
+    ::Rectangle row(::Rectangle panel, float index) const
+    {
+        return {panel.x + scaled(margin),
+                panel.y + scaled(panel_header_height) + index * scaled(row_height),
+                panel.width - 2.0f * scaled(margin), scaled(row_height)};
+    }
+
+    void apply_gui_style() const
+    {
+        GuiSetStyle(DEFAULT, TEXT_SIZE, scaled_style(gui_text_size, ui_scale));
+        GuiSetStyle(DEFAULT, TEXT_SPACING, scaled_style(gui_text_spacing, ui_scale));
+        GuiSetStyle(TEXTBOX, TEXT_PADDING, scaled_style(gui_text_box_padding, ui_scale));
+        GuiSetStyle(LISTVIEW, SCROLLBAR_WIDTH, scaled_style(gui_scroll_bar_width, ui_scale));
+        GuiSetStyle(SCROLLBAR, SCROLL_SPEED, scaled_style(gui_scroll_speed, ui_scale));
+    }
+
     void draw_stats(core::Seconds frame_time, float screen_height) const
     {
         const float rows = stats_panel_min_rows + static_cast<float>(stats.size());
-        const ::Rectangle panel{margin, margin, side_panel_width,
-                                std::min(panel_header_height + rows * row_height, screen_height)};
+        const ::Rectangle panel{
+            scaled(margin), scaled(margin), scaled(side_panel_width),
+            std::min(scaled(panel_header_height) + rows * scaled(row_height), screen_height)};
         GuiPanel(panel, "Statistics");
 
         const float seconds = frame_time.count();
@@ -101,14 +131,14 @@ struct DebugOverlay::State
 
     void draw_inspector(std::span<const EntitySummary> entities, float screen_width, float height)
     {
-        const ::Rectangle panel{screen_width - inspector_panel_width - margin, margin,
-                                inspector_panel_width, height};
+        const ::Rectangle panel{screen_width - scaled(inspector_panel_width) - scaled(margin),
+                                scaled(margin), scaled(inspector_panel_width), height};
         GuiPanel(panel, "Inspector");
 
         // The list takes at most half of the rows, so there is room for the selected entity
-        const float list_rows =
-            std::min(static_cast<float>(entities.size()),
-                     std::floor((height - panel_header_height) / row_height / 2.0f));
+        const float list_rows = std::min(
+            static_cast<float>(entities.size()),
+            std::floor((height - scaled(panel_header_height)) / scaled(row_height) / 2.0f));
         const EntitySummary* shown = nullptr;
         float index = 0.0f;
         for (const EntitySummary& summary : entities)
@@ -132,9 +162,10 @@ struct DebugOverlay::State
         }
         if (shown != nullptr)
         {
-            const float top = panel.y + panel_header_height + list_rows * row_height + margin;
-            draw_fields(*shown, {panel.x + margin, top, panel.width - 2.0f * margin,
-                                 panel.y + panel.height - top - margin});
+            const float top = panel.y + scaled(panel_header_height) +
+                              list_rows * scaled(row_height) + scaled(margin);
+            draw_fields(*shown, {panel.x + scaled(margin), top, panel.width - 2.0f * scaled(margin),
+                                 panel.y + panel.height - top - scaled(margin)});
         }
     }
 
@@ -158,7 +189,7 @@ struct DebugOverlay::State
                                  2.0f * static_cast<float>(GuiGetStyle(DEFAULT, BORDER_WIDTH)) -
                                  static_cast<float>(GuiGetStyle(LISTVIEW, SCROLLBAR_WIDTH));
         const ::Rectangle content{0.0f, 0.0f, inner_width,
-                                  static_cast<float>(lines.size()) * row_height};
+                                  static_cast<float>(lines.size()) * scaled(row_height)};
         ::Rectangle view{};
         GuiScrollPanel(bounds, nullptr, content, &inspector_scroll, &view);
 
@@ -167,8 +198,9 @@ struct DebugOverlay::State
         float index = 0.0f;
         for (const std::string& line : lines)
         {
-            GuiLabel({view.x + margin, view.y + inspector_scroll.y + index * row_height,
-                      view.width - margin, row_height},
+            GuiLabel({view.x + scaled(margin),
+                      view.y + inspector_scroll.y + index * scaled(row_height),
+                      view.width - scaled(margin), scaled(row_height)},
                      line.c_str());
             index += 1.0f;
         }
@@ -177,8 +209,9 @@ struct DebugOverlay::State
 
     std::optional<std::string> draw_log(float screen_width, float screen_height)
     {
-        const ::Rectangle panel{margin, screen_height - log_panel_height - margin,
-                                screen_width - 2.0f * margin, log_panel_height};
+        const ::Rectangle panel{scaled(margin),
+                                screen_height - scaled(log_panel_height) - scaled(margin),
+                                screen_width - 2.0f * scaled(margin), scaled(log_panel_height)};
         GuiPanel(panel, "Log");
 
         const float rows =
@@ -195,8 +228,9 @@ struct DebugOverlay::State
             }
         }
 
-        const ::Rectangle input{panel.x + margin, panel.y + panel.height - input_height - margin,
-                                panel.width - 2.0f * margin, input_height};
+        const ::Rectangle input{panel.x + scaled(margin),
+                                panel.y + panel.height - scaled(input_height) - scaled(margin),
+                                panel.width - 2.0f * scaled(margin), scaled(input_height)};
         std::optional<std::string> confirmed{};
         // raygui reports a click on the box, a click elsewhere while typing, and Enter the same
         // way, so Enter is told apart to keep typing after a command.
@@ -291,6 +325,19 @@ void DebugOverlay::select(ecs::Entity entity)
     m_state->selected = entity;
 }
 
+float DebugOverlay::ui_scale() const
+{
+    return m_state->ui_scale;
+}
+
+void DebugOverlay::set_ui_scale(float scale)
+{
+    if (scale > 0.0f)
+    {
+        m_state->ui_scale = scale;
+    }
+}
+
 bool DebugOverlay::is_console_focused() const
 {
     return m_state->is_console_focused;
@@ -305,8 +352,10 @@ std::optional<std::string> DebugOverlay::draw(core::Seconds frame_time,
     }
     const auto screen_width = static_cast<float>(GetScreenWidth());
     const auto screen_height = static_cast<float>(GetScreenHeight());
+    m_state->apply_gui_style();
     m_state->draw_stats(frame_time, screen_height);
-    m_state->draw_inspector(entities, screen_width, screen_height - log_panel_height - 3 * margin);
+    m_state->draw_inspector(entities, screen_width,
+                            screen_height - m_state->scaled(log_panel_height + 3.0f * margin));
     return m_state->draw_log(screen_width, screen_height);
 }
 

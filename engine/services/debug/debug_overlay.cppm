@@ -68,6 +68,14 @@ public:
     /// @param entity Entity to show; the null entity clears the selection.
     void select(ecs::Entity entity);
 
+    /// Returns the factor that the text, rows and panels of the overlay are scaled by.
+    float ui_scale() const;
+
+    /// Sets the factor that the text, rows and panels of the overlay are scaled by, for
+    /// example 2 on a high-resolution screen. Integer factors keep the built-in font sharp.
+    /// @param scale Factor greater than zero; other values are ignored.
+    void set_ui_scale(float scale);
+
     /// Returns true while the console input line takes the typed text. Keys that show or hide
     /// the overlay must not act then.
     bool is_console_focused() const;
