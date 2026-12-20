@@ -18,7 +18,9 @@ target_sources(ember_ecs
             components/name.cppm
             components/rigid_body.cppm
             components/sprite.cppm
+            components/sprite_animation.cppm
             components/transform.cppm
+            components/tween.cppm
             components/velocity.cppm
     PRIVATE
         src/commands.cpp

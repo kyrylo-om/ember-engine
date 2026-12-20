@@ -69,7 +69,7 @@ TEST_CASE("a new registry has the engine components")
 
     CHECK(names_of(registry.components()) ==
           std::vector<std::string_view>{"Name", "Transform", "Velocity", "RigidBody", "Collider",
-                                        "Sprite", "Camera", "Emitter"});
+                                        "Sprite", "SpriteAnimation", "Camera", "Emitter"});
 }
 
 TEST_CASE("registered components are added after the engine components")
@@ -262,6 +262,10 @@ TEST_CASE("every engine component is converted to JSON and back")
     world.add<ember::ecs::Collider>(
         source, {.shape = ember::ecs::ColliderShape::Circle, .radius = 8.0f, .mask = 0xFFFF'FFFFu});
     world.add<ember::ecs::Sprite>(source, {.source = {{0, 0}, {16, 16}}, .layer = -2});
+    world.add<ember::ecs::SpriteAnimation>(
+        source, {.clips = {{.name = "run", .frames = {{.source = {{16, 0}, {16, 16}}}}}},
+                 .clip = "run",
+                 .speed = 2.0f});
     world.add<ember::ecs::Camera>(source, {.zoom = 2.0f});
     world.add<ember::ecs::Emitter>(
         source, {.lifetime = std::chrono::duration<float>{0.3f}, .start_color = ember::Color::red});
@@ -279,6 +283,30 @@ TEST_CASE("every engine component is converted to JSON and back")
     CHECK(world.get<ember::ecs::Collider>(copy) == world.get<ember::ecs::Collider>(source));
     CHECK(world.get<ember::ecs::Emitter>(copy).lifetime ==
           world.get<ember::ecs::Emitter>(source).lifetime);
+    CHECK(world.get<ember::ecs::SpriteAnimation>(copy).clips[0].frames ==
+          world.get<ember::ecs::SpriteAnimation>(source).clips[0].frames);
+}
+
+TEST_CASE("lists in fields are written element by element")
+{
+    const ComponentRegistry registry{};
+    World world{};
+    const Entity entity = world.create();
+    world.add<ember::ecs::SpriteAnimation>(
+        entity,
+        {.clips = {{.name = "blink",
+                    .frames = {{.source = {{0, 0}, {8, 8}}}, {.source = {{8, 0}, {8, 8}}}}}},
+         .clip = "blink"});
+
+    const std::vector<ComponentField> fields =
+        registry.find("SpriteAnimation")->fields(world, entity);
+
+    REQUIRE_FALSE(fields.empty());
+    CHECK(fields[0].name == "clips");
+    CHECK(fields[0].value ==
+          "[{name: blink, frames: [{source: {position: {x: 0, y: 0}, size: {x: 8, y: 8}}, "
+          "duration: 0.1s}, {source: {position: {x: 8, y: 0}, size: {x: 8, y: 8}}, "
+          "duration: 0.1s}], is_looping: true}]");
 }
 
 TEST_CASE("fields give their numbers, units and parts")

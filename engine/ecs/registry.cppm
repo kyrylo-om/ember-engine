@@ -9,7 +9,8 @@ namespace ember::ecs
 {
 
 // Writes a value as text: enums by the name of their enumerator, types that std::format knows
-// with it, and other aggregates field by field, as in {x: 3, y: 4}.
+// with it, other ranges element by element, as in [1, 2], and other aggregates field by field,
+// as in {x: 3, y: 4}.
 template <typename V>
 void append_value(std::string& text, const V& value)
 {
@@ -27,6 +28,18 @@ void append_value(std::string& text, const V& value)
     else if constexpr (std::formattable<V, char>)
     {
         std::format_to(std::back_inserter(text), "{}", value);
+    }
+    else if constexpr (std::ranges::input_range<V>)
+    {
+        text += '[';
+        bool is_first = true;
+        for (const auto& element : value)
+        {
+            text += is_first ? "" : ", ";
+            is_first = false;
+            append_value(text, element);
+        }
+        text += ']';
     }
     else if constexpr (std::is_aggregate_v<V>)
     {
@@ -103,7 +116,8 @@ class ComponentRegistry
 {
 public:
     /// Creates a registry with the engine components registered: `Name`, `Transform`,
-    /// `Velocity`, `RigidBody`, `Collider`, `Sprite`, `Camera` and `Emitter`.
+    /// `Velocity`, `RigidBody`, `Collider`, `Sprite`, `SpriteAnimation`, `Camera` and
+    /// `Emitter`.
     ComponentRegistry();
 
     /// Registers a component type. Registering a type again does nothing.

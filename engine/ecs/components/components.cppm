@@ -8,5 +8,7 @@ export import :emitter;
 export import :name;
 export import :rigid_body;
 export import :sprite;
+export import :sprite_animation;
 export import :transform;
+export import :tween;
 export import :velocity;

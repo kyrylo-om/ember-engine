@@ -13,6 +13,7 @@ ComponentRegistry::ComponentRegistry()
     register_component<RigidBody>();
     register_component<Collider>();
     register_component<Sprite>();
+    register_component<SpriteAnimation>();
     register_component<Camera>();
     register_component<Emitter>();
 }
