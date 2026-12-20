@@ -63,11 +63,24 @@ warnings.
 ### Development container
 
 [docker/Dockerfile](docker/Dockerfile) describes an image with the same compiler as CI and
-all the tools. [Distrobox](https://distrobox.it) runs it with access to your home folder,
-display, GPU and audio, so games open their windows as usual. It needs Linux on x86-64 with
-Docker and Distrobox installed.
+all the tools. Both ways below need Linux on x86-64 with Docker installed.
 
-Create the container once, from the repository root:
+`./docker.sh` runs one command in the container and needs nothing else. It builds the image
+on first use and gives the command your display, GPU and audio, so games open their windows
+as usual:
+
+```sh
+./docker.sh cmake --workflow --preset debug   # build and run the tests
+./docker.sh ./run.sh                          # build and run the sample game
+./docker.sh                                   # open a shell in the container
+```
+
+It works the same for a game that uses Ember: run `<path to Ember>/docker.sh <command>` from
+the game's folder. Inside the container `build/` is `build/docker/`, so builds made in the
+container and builds made by a local compiler never mix.
+
+[Distrobox](https://distrobox.it) keeps a container that also has access to your home
+folder. Create it once, from the repository root:
 
 ```sh
 docker build -t ember-dev:gcc16 docker
