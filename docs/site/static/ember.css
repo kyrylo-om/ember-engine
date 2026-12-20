@@ -4,7 +4,8 @@
 body {
     --ember-radius: 10px;
     --ember-border: var(--color-background-border);
-    --sidebar-caption-font-size: 0.8rem;
+    --ember-border-soft: color-mix(in srgb, var(--ember-border) 65%, transparent);
+    --sidebar-caption-font-size: 0.68rem;
     --sidebar-item-font-size: 0.92rem;
     --sidebar-item-spacing-vertical: 0.42rem;
     --sidebar-caption-space-above: 1.6rem;
@@ -120,11 +121,17 @@ article h1::after {
     border-radius: 2px;
 }
 
-article h2 {
-    font-size: 1.55em;
-    margin: 2.5rem -0.5rem 1rem;
+/* The line above a section belongs to the section, not to its heading, so a highlighted
+   heading is only as tall as its text */
+article section:has(> h2) {
+    margin-top: 2.5rem;
     padding-top: 1.5rem;
     border-top: 1px solid var(--ember-border);
+}
+
+article h2 {
+    font-size: 1.55em;
+    margin: 0 -0.5rem 1rem;
 }
 
 article h3 {
@@ -135,6 +142,18 @@ article h3 {
 article h4 {
     font-size: 1.05em;
     margin: 1.75rem -0.5rem 0.5rem;
+}
+
+/* The heading that a link jumped to */
+article :target > h2:first-of-type,
+article :target > h3:first-of-type,
+article :target > h4:first-of-type,
+article span:target ~ h2:first-of-type,
+article span:target ~ h3:first-of-type,
+article span:target ~ h4:first-of-type {
+    background: color-mix(in srgb, var(--ember-accent) 10%, transparent);
+    border-radius: 6px;
+    box-shadow: inset 3px 0 0 var(--ember-accent);
 }
 
 /* Inline code: a quiet background, no frame */
@@ -566,55 +585,131 @@ article pre.mermaid .labelBkg {
     height: 1.25rem;
 }
 
-/* Section captions with an icon, in normal case */
+/* Section captions are labels, not links: small, muted capitals with an icon. A line divides
+   the sections, and the pages of a section hang from a line under its icon. */
 .sidebar-tree .caption,
 .sidebar-tree :not(.caption) > .caption-text {
-    color: var(--color-foreground-primary);
-    font-weight: 650;
-    letter-spacing: 0;
-    text-transform: none;
+    color: var(--color-foreground-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    cursor: default;
+    user-select: none;
+}
+
+.sidebar-tree .caption {
+    display: flex;
+    align-items: center;
+    margin-top: 0.6rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.4rem;
+}
+
+.sidebar-tree ul + .caption {
+    margin: 1rem 1rem 0;
+    padding-top: 1.1rem;
+    padding-left: 0;
+    padding-right: 0;
+    border-top: 1px solid var(--ember-border);
 }
 
 .ember-section-icon {
-    margin-right: 0.55rem;
-    vertical-align: -0.2em;
+    flex: none;
+    margin-right: 0.6rem;
     fill: var(--ember-accent);
 }
 
-.sidebar-tree .reference {
-    width: calc(100% - 1.2rem);
-    border-radius: 6px;
-    margin: 1px 0.6rem;
-    padding-left: 0.8rem;
+.sidebar-tree .caption + ul {
+    margin: 0 0.75rem 0 1.4rem;
+    border-left: 1px solid var(--ember-border);
 }
 
-.sidebar-tree .toctree-l1 > .reference {
-    padding-left: 2.35rem;
+.sidebar-tree .reference {
+    width: 100%;
+    margin: 1px 0;
+    padding-left: 0.95rem;
+    border-radius: 0 6px 6px 0;
 }
 
 .sidebar-tree .toctree-l2 > .reference {
-    padding-left: 3.1rem;
+    padding-left: 1.75rem;
 }
 
+/* The current page marks the line of its section */
 .sidebar-tree .current-page > .reference {
     font-weight: 600;
     color: var(--color-foreground-primary);
-    box-shadow: inset 3px 0 0 var(--ember-accent);
+    box-shadow: inset 2px 0 0 var(--ember-accent);
 }
 
 .sidebar-tree label {
     margin-right: 0.6rem;
 }
 
-/* ---------- On this page ---------- */
+/* ---------- On this page ----------
+
+   A line runs along the entries and the current one marks it in orange. Lines divide the
+   sections of the page; their subsections are indented below them without lines. */
 
 .toc-title {
     letter-spacing: 0.08em;
     font-weight: 600;
 }
 
+.toc-title-container {
+    padding-bottom: 0.6rem;
+}
+
 .toc-tree {
+    padding-left: 0;
+    border-left: 0;
     line-height: 1.35;
+}
+
+.toc-tree ul {
+    padding-left: 0;
+}
+
+.toc-tree li {
+    padding-top: 0;
+}
+
+.toc-tree a.reference {
+    display: block;
+    padding: 0.3rem 0.6rem 0.3rem 0.85rem;
+    color: var(--color-foreground-secondary);
+    border-left: 2px solid var(--ember-border);
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.toc-tree > ul > li > ul > li + li {
+    margin-top: 0.3rem;
+    padding-top: 0.3rem;
+    border-top: 1px solid var(--ember-border-soft);
+}
+
+.toc-tree ul ul ul a.reference {
+    padding-left: 1.6rem;
+    font-size: 0.95em;
+    color: var(--color-foreground-muted);
+}
+
+.toc-tree ul ul ul ul a.reference {
+    padding-left: 2.35rem;
+}
+
+.toc-tree a.reference:hover {
+    color: var(--color-foreground-primary);
+    border-left-color: var(--color-foreground-border);
+}
+
+.toc-tree li.scroll-current > a.reference {
+    color: var(--color-toc-item-text--active);
+    font-weight: 600;
+    border-left-color: var(--ember-accent);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--ember-accent) 10%, transparent),
+        transparent);
 }
 
 /* Classes and functions are listed as plain names, like the headings */
@@ -853,10 +948,6 @@ dialog.ember-search::backdrop {
 }
 
 /* ---------- API reference ---------- */
-
-body {
-    --ember-border-soft: color-mix(in srgb, var(--ember-border) 65%, transparent);
-}
 
 /* Namespace, guide and source of a module */
 article .ember-api-meta ul {
