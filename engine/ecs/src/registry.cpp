@@ -14,6 +14,7 @@ ComponentRegistry::ComponentRegistry()
     register_component<Collider>();
     register_component<Sprite>();
     register_component<SpriteAnimation>();
+    register_component<Parallax>();
     register_component<Camera>();
     register_component<Emitter>();
 }

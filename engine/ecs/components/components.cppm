@@ -6,6 +6,7 @@ export import :camera;
 export import :collider;
 export import :emitter;
 export import :name;
+export import :parallax;
 export import :rigid_body;
 export import :sprite;
 export import :sprite_animation;
