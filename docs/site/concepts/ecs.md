@@ -151,7 +151,7 @@ services it was built on.
 ## The component registry
 
 The `ecs::ComponentRegistry` resource knows component types by name. Scene files and the debug
-inspector use it to read, write and show components without knowing their types at compile
+inspector use it to read, write, show and edit components without knowing their types at compile
 time. The engine components are registered from the start; a game registers its own types
 before it loads a scene that uses them:
 

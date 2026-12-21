@@ -38,9 +38,24 @@ dragged out into windows of their own:
 - **Entities**: the entities of the world; clicking one selects it.
 - **Inspector**: the components of the selected entity with the values of their fields. It
   shows every component registered in the `ecs::ComponentRegistry`, so the game's own
-  components appear once they are registered.
+  components appear once they are registered. The values can be edited while the game runs.
 - **Statistics**: lines the game sets.
 - **Log**: the latest log messages, with a console input line.
+
+### Editing values
+
+Every value in the inspector has a control that fits its type: drag a number or click it and
+type, tick a flag, choose an enumerator from a list, pick a color. Text is used when you press
+Enter. The component changes at once, so the effect is seen in the running game.
+
+- Changes last until the game is closed; they are not saved.
+- A system that sets a field every frame overwrites the change. Edit the value the system
+  reads instead: for example, not the position of a moving cloud but its speed.
+- Lists, asset handles and entities are only shown.
+- A mass or a collider size that is not positive is refused with a warning in the log, because
+  the physics cannot simulate such a body.
+
+### Statistics
 
 A game adds its own statistics, usually every frame:
 
