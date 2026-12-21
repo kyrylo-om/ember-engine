@@ -21,6 +21,7 @@
     stringstyle=\color{red!50!black},
     columns=fullflexible,
     keepspaces=true,
+    showstringspaces=false,
     frame=single,
     framerule=0.3pt,
     xleftmargin=2pt,
@@ -83,7 +84,8 @@ every frame. This report describes version~1.0 of the engine: the ECS, a main lo
 parallel systems on \code{std::execution}, assets built in with \code{\#embed}, scenes
 saved as JSON with C++26 static reflection, rendering, animation, physics, particles on
 \code{std::simd} and debug tools. All ten modules are covered by 338 unit tests, and the
-engine itself adds about 0.1~\textmu s per frame.
+engine itself adds about 0.1~\textmu s per frame. The action platformer Pablo is built on
+the engine in a separate repository.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -123,13 +125,13 @@ builds.
 \toprule
 \textbf{Feature} & \textbf{Used for} \\
 \midrule
-Static reflection~\cite{reflection} & JSON, scenes, the inspector (Section~IV-C) \\
-Contracts~\cite{contracts} & preconditions of the engine API \\
+Static reflection~\cite{reflection} & JSON, scenes, the inspector (Section~\ref{sec:json}) \\
+Contracts~\cite{contracts} & preconditions of the engine API (Section~\ref{sec:errors}) \\
 \code{\#embed} & asset files built into the executable \\
-\code{std::execution} & the thread pool for parallel systems \\
+\code{std::execution}~\cite{execution} & the thread pool (Section~\ref{sec:threads}) \\
 \code{std::simd}~\cite{simd} & the particle simulation \\
-\code{std::expected} & errors, for example of asset loading \\
-Concepts & plugins (Section~IV-B) \\
+\code{std::expected} & errors (Section~\ref{sec:errors}) \\
+Concepts & plugins (Section~\ref{sec:core}) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -244,16 +246,39 @@ describes every component type by its name, with functions that list its fields 
 convert it to and from JSON. Scenes and the inspector work through it, so a game makes its
 own component type known to both with one call, \code{register\_component<Coin>()}.
 
-\subsection{Core: Application, Stages and Main Loop}
+\subsection{Core: Application, Plugins and Systems}
+\label{sec:core}
 
 A game creates an \code{Application}, adds plugins and its own systems, and calls
-\code{run()}. A plugin is any type with a \code{build} function, similar to the plugins
-of Bevy~\cite{bevy}, checked by a concept; its fields are the settings of a module.
+\code{run()}, which runs the main loop until the game asks to exit.
 
-A system is a function that receives the world. Every system is added to one of nine
-stages (Fig.~\ref{fig:frame}). Inside a stage the systems run in the order they were
-added, and after every stage the scheduler applies the recorded commands. If a system
-throws an exception, the scheduler logs the name of the system and passes the exception on.
+\emph{Systems} hold the behaviour of a game. A system is a function that receives the
+world, finds the entities it needs through views and changes their components and the
+resources: one system moves the player by the input, another advances the animations,
+another draws the sprites. Systems do not call each other; they share data only through
+the world and through events.
+
+\emph{Plugins} switch the modules of the engine on. A plugin puts the resources of its
+module into the world, for example the window or the asset manager, registers its
+components and adds its systems to the stages where they belong. A game thus uses a whole
+module with one call and does not need to know its systems. The fields of a plugin are the
+settings of its module:
+\begin{codeblock}
+Application app;
+app.add_plugin(platform::PlatformPlugin{
+       .settings = {.window = {.title = "Pablo"}}})
+   .add_plugin(physics::PhysicsPlugin{})
+   .add_system(Stage::Update, "hurt_on_spikes",
+               hurt_on_spikes);
+app.run();
+\end{codeblock}
+Formally, a plugin is any type with a member function \code{void build(Application\&)
+const}, which the concept \code{Plugin} checks, similar to the plugins of
+Bevy~\cite{bevy}. A game can group its own systems into plugins in the same way.
+
+Every system is added to one of nine stages (Fig.~\ref{fig:frame}). Inside a stage the
+systems run in the order they were added, and after every stage the scheduler applies the
+recorded commands.
 
 \begin{figure}[!t]
 \centering
@@ -289,9 +314,25 @@ after the last frame.}
 \label{fig:frame}
 \end{figure}
 
-A system may declare the types it reads and writes. Neighbouring systems that do not
-write what the others use then form a batch that runs on the thread pool; the others run
-alone, in order. This is off by default, because waking the threads costs about 0.2~ms.
+By default every system runs on the main thread. A system may also run in parallel with
+its neighbours, but the scheduler cannot see which data a function touches, so the system
+declares it: the types of the components and resources that it reads and writes through
+the world.
+\begin{codeblock}
+app.add_system(Stage::Update, "move", move,
+               Access{}.reads<Time, Velocity>()
+                       .writes<Transform>());
+\end{codeblock}
+This system reads the \code{Time} resource and the \code{Velocity} components and changes
+the \code{Transform} components. Two systems \emph{conflict} when one of them writes a type
+that the other reads or writes, because they could then race on the same data; systems
+that only read a type do not conflict. Neighbouring systems of a stage that declare their
+access and do not conflict form a batch that runs on the thread pool
+(Section~\ref{sec:threads}). A conflicting system starts the next batch, so it still runs
+after the systems added before it, and a system without a declaration runs alone. Systems
+that use the window, graphics or audio never declare access, because Raylib must be called
+from the main thread. Parallel systems are off by default, because waking the threads costs
+about 0.2~ms per frame.
 
 \code{FixedUpdate} runs with a fixed time step, by default 1/60~s, which makes movement
 the same on fast and slow computers~\cite{fiedler}. The time of each frame is added to an
@@ -299,12 +340,104 @@ accumulator, and \code{FixedUpdate} runs once for every full step in it, from ze
 times per frame. The time that is left, divided by the step, is stored as
 \code{fixed\_alpha}, which can be used to draw objects between two steps.
 
-The \emph{event bus} lets systems talk without knowing each other. An event published in
-one frame is read in the next: each event type has a list for publishing and a list for
-reading, swapped at the start of a frame. Publishing takes a lock, so it is safe from
-parallel systems.
+The \emph{event bus} lets systems talk without knowing each other. It is a resource of the
+world: any system can \code{publish} an event, which is any copyable type, and any system
+can \code{read} the events of a type published during the previous frame. Engine modules
+publish events such as \code{CollisionStarted}, \code{AnimationFinished} and
+\code{TweenFinished}, and game code reacts to them in its own systems, just as to its own
+events. For example, a game takes health from a character that touches spikes:
+\begin{codeblock}
+void hurt(World& world, Entity who, Entity what)
+{
+    Health* health = world.try_get<Health>(who);
+    if (health != nullptr && world.has<Spikes>(what))
+    {
+        --health->value;
+    }
+}
+
+void hurt_on_spikes(World& world)
+{
+    auto& bus = world.resource<EventBus>();
+    for (const auto& contact :
+         bus.read<physics::CollisionStarted>())
+    {
+        // The order of the two entities is not fixed
+        hurt(world, contact.first, contact.second);
+        hurt(world, contact.second, contact.first);
+    }
+}
+\end{codeblock}
+The physics module publishes contacts in \code{FixedUpdate}; the system above runs in
+\code{Update}, which runs once per frame, so it sees every contact once. Each event type
+has a list for publishing and a list for reading, swapped at the start of a frame.
+Publishing takes a lock, so it is safe from parallel systems.
+
+\subsection{Thread Pool on \code{std::execution}}
+\label{sec:threads}
+
+The parallel systems and the particle simulation run on \code{core::ThreadPool}. It is
+built on \code{std::execution}~\cite{execution}, the senders and receivers of C++26. A
+\emph{scheduler} stands for a place where work can run, here the threads of a static
+thread pool of stdexec. A \emph{sender} describes work that has not started yet, and
+algorithms join senders into a pipeline that runs only when it is started. The pool has one
+operation, \code{for\_each\_index(count, work)}, which calls \code{work(i)} for every index
+on the threads and returns when all calls are done:
+\begin{codeblock}
+auto all_calls =
+    stdexec::schedule(pool.get_scheduler()) |
+    stdexec::bulk(stdexec::par, count,
+                  [work](std::size_t i) { work(i); });
+stdexec::sync_wait(std::move(all_calls));
+\end{codeblock}
+\code{schedule} moves the work onto the pool, \code{bulk} makes \code{count} calls that may
+run at the same time, and \code{sync\_wait} blocks the calling thread until all of them
+end; if a call throws, \code{sync\_wait} throws the exception on the calling thread. The
+scheduler of systems calls the pool with the systems of a batch, and the particle module
+with its emitters. The threads start once, together with the application, and wait for
+work, so running a batch creates no threads; a single call runs on the calling thread
+without a hand-over.
+
+\subsection{Error Handling}
+\label{sec:errors}
+
+Ember tells three kinds of errors apart and handles each in its own way.
+
+\emph{Failures that can happen in a correct program}, such as a missing asset, a broken
+scene file or a computer without a display, are returned as \code{std::expected} with the
+result or an error value. Such functions are \code{[[nodiscard]]}, so a result cannot be
+dropped by mistake. The error is an enum, such as \code{AssetError} (\code{NotFound},
+\code{InvalidData}) and \code{PlatformError}, or \code{JsonError}, which holds the path of
+the wrong value and a message. When the reason does not matter, a function returns
+\code{std::optional}.
+\begin{codeblock}
+auto texture = assets.load_texture("hero.png");
+if (!texture)
+{
+    log_warning("no hero texture");
+    return;
+}
+sprite.texture = *texture;
+\end{codeblock}
+
+\emph{Exceptions} are not thrown by engine code. Raylib reports some failures with
+exceptions; \code{platform} catches them where it calls Raylib and returns an error value
+instead. If a system of a game throws, the scheduler logs the name of the system and
+throws the exception further, so the place of the failure is known.
+
+\emph{Programming errors}, such as reading a component that an entity does not have or
+using a destroyed entity, break the preconditions of the API. They are checked with
+C++26 contracts (\code{contract\_assert}) in Debug builds, where a violation stops the
+program and reports the failed condition. In Release builds the checks are compiled out
+and cost nothing.
+
+Errors are never ignored silently: the code handles an error, returns it or logs it. The
+logger has five levels, from \code{Trace} to \code{Error}. A plugin that cannot start its
+module logs the reason; when the window cannot be opened, the platform plugin also asks the
+application to exit, and the game sees it in \code{is\_running()}.
 
 \subsection{Reflection and JSON}
+\label{sec:json}
 
 \code{common} has a JSON value type with a parser and a writer, and the functions
 \code{to\_json} and \code{from\_json}, which convert a value of any struct without code
@@ -520,6 +653,17 @@ Three programs in the repository use the engine and serve as references for game
 \code{hello}, the smallest complete game; \code{render\_demo}, which shows rendering,
 animation, assets and scenes; and the game \code{yozakura}, which uses all modules.
 
+The engine is also used outside its repository. Pablo~\cite{pablo} is a 2D action
+platformer in a separate repository; CMake downloads Ember with FetchContent from its main
+branch, so every configure builds the game with the newest engine. The game has a title
+screen with settings, two rooms connected by a transition, a hammer that breaks plants, a
+gun that fires orbs, and an arena where gates close behind the player and the boss
+Petrovych, a hare with a club, fights in two phases. Its about 7\,700 lines in 15 modules
+use \code{core}, \code{ecs}, \code{platform}, \code{assets}, \code{physics}, \code{render},
+\code{particles} and \code{debug}. Its systems talk through the event bus: for example,
+the hammer publishes an event when it hits a surface, and another system throws sparks
+there.
+
 The documentation site is built with Sphinx and published on GitHub Pages. It has a
 tutorial, a guide for every module and an API reference that Doxygen generates from the
 comments of the module interfaces.
@@ -614,7 +758,7 @@ once they support reflection and contracts.
 Ember shows that a complete small game framework can be built with C++26 modules and the
 newest features of the language on the current GCC. Static reflection removes the code
 usually written per type for saving, loading and inspecting components, and the ten
-modules work together in the example programs.
+modules work together in the example programs and in the game Pablo.
 
 \section*{Acknowledgment}
 
@@ -638,6 +782,8 @@ ISO/IEC JTC1/SC22/WG21, P2900.
 Available: \url{https://box2d.org}
 \bibitem{imgui} O. Cornut, ``Dear ImGui: bloat-free graphical user interface library for
 C++.'' [Online]. Available: \url{https://github.com/ocornut/imgui}
+\bibitem{execution} M. Dominiak \emph{et al.}, ``std::execution,'' ISO/IEC
+JTC1/SC22/WG21, P2300.
 \bibitem{stdexec} NVIDIA, ``stdexec: the reference implementation of std::execution.''
 [Online]. Available: \url{https://github.com/NVIDIA/stdexec}
 \bibitem{entt} M. Caini, ``EnTT: a fast and reliable entity component system.''
@@ -646,6 +792,8 @@ C++.'' [Online]. Available: \url{https://github.com/ocornut/imgui}
 [Online]. Available: \url{https://bevyengine.org}
 \bibitem{fiedler} G. Fiedler, ``Fix your timestep!'' Gaffer On Games, 2004. [Online].
 Available: \url{https://gafferongames.com/post/fix_your_timestep/}
+\bibitem{pablo} ``Pablo: a 2D action platformer built on Ember.'' [Online]. Available:
+\url{https://github.com/kyrylo-om/hollow-knight-pablo}
 \end{thebibliography}
 
 \end{document}
