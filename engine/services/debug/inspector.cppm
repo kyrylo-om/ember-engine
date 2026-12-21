@@ -4,6 +4,7 @@
 // it; the registry reads the fields with reflection.
 export module ember.debug:inspector;
 
+import ember.common;
 import ember.ecs;
 import std;
 
@@ -31,6 +32,19 @@ struct EntitySummary
     std::vector<ComponentSummary> components{};
 };
 
+/// A change of one field of a component, made by the user in the inspector.
+struct FieldEdit
+{
+    /// Entity with the component.
+    ecs::Entity entity{};
+    /// Name of the component type, such as "Transform".
+    std::string component{};
+    /// Name of the field, with a dot before each part, such as "position.x".
+    std::string path{};
+    /// The new value, as `ember::to_json` writes it.
+    Json value{};
+};
+
 /// Returns all entities that have an `ecs::Name`, which are the entities the inspector lists.
 /// @param world World with the entities.
 /// @return The entities, sorted by name.
@@ -48,6 +62,13 @@ std::vector<ecs::Entity> find_entities(const ecs::World& world, std::string_view
 /// @param entity Entity to describe.
 /// @return The summary, or `std::nullopt` if the entity is not alive.
 [[nodiscard]] std::optional<EntitySummary> inspect(const ecs::World& world, ecs::Entity entity);
+
+/// Sets the field of a component to the value the user chose.
+/// @param world World with the entity.
+/// @param edit The change to make.
+/// @return Nothing, or why the component was left unchanged. A mass or a collider size that is
+/// not positive is refused, because the physics cannot simulate such a body.
+[[nodiscard]] std::expected<void, std::string> apply_edit(ecs::World& world, const FieldEdit& edit);
 
 /// Writes the value of a field for reading while it changes. Numbers get a fixed number of
 /// decimals, so that their length stays the same; tiny numbers get more, so that they do not

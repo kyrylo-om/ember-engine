@@ -89,6 +89,10 @@ public:
     /// control the game or show and hide the overlay must not act then.
     bool is_console_focused() const;
 
+    /// Returns the changes the user has made in the inspector since the last call. The debug
+    /// plugin applies them with `apply_edit()` after every `draw()`.
+    [[nodiscard]] std::vector<FieldEdit> take_edits();
+
     /// Draws the overlay if it is visible and closes its windows if it is not. The debug plugin
     /// calls it in `Stage::Render` every frame.
     /// @param frame_time Length of the current frame.

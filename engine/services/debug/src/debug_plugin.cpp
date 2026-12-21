@@ -117,6 +117,22 @@ std::vector<EntitySummary> summarize_named_entities(const ecs::World& world)
     return summaries;
 }
 
+// Applies the changes made in the inspector. Dragging a value makes a change every frame, so a
+// reason why it is refused is logged only when it differs from the last one.
+void apply_edits(ecs::World& world, std::string& last_problem)
+{
+    for (const FieldEdit& edit : world.resource<DebugOverlay>().take_edits())
+    {
+        const std::expected<void, std::string> result = apply_edit(world, edit);
+        const std::string problem = result ? std::string{} : result.error();
+        if (!problem.empty() && problem != last_problem)
+        {
+            core::log_warning("{}", problem);
+        }
+        last_problem = problem;
+    }
+}
+
 } // namespace
 
 void DebugPlugin::build(core::Application& app) const
@@ -158,7 +174,7 @@ void DebugPlugin::build(core::Application& app) const
                        systems_world.resource<Console>().run_pending(systems_world);
                    });
     app.add_system(core::Stage::Render, "debug.draw_overlay",
-                   [](ecs::World& systems_world)
+                   [last_problem = std::string{}](ecs::World& systems_world) mutable
                    {
                        auto& debug_overlay = systems_world.resource<DebugOverlay>();
                        std::vector<EntitySummary> entities{};
@@ -177,6 +193,7 @@ void DebugPlugin::build(core::Application& app) const
                        {
                            systems_world.resource<Console>().submit(std::move(*line));
                        }
+                       apply_edits(systems_world, last_problem);
                    });
 }
 

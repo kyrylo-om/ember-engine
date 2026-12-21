@@ -13,6 +13,7 @@ module;
 
 module ember.debug;
 
+import ember.common;
 import ember.core;
 import ember.ecs;
 import std;
@@ -59,6 +60,17 @@ constexpr std::size_t single_number_width = number_width + 2;
 // Empty characters between the parts of a value, such as x and y.
 constexpr std::size_t part_gap = 2;
 constexpr std::size_t indent_width = 2;
+
+// Dragging changes a number by this share of it per pixel, so that both a scale of 1 and a
+// position of 1000 are easy to set, but at least by the lowest speed, to get away from zero.
+constexpr double relative_drag_speed = 0.005;
+constexpr double lowest_drag_speed = 0.01;
+constexpr double lowest_integer_drag_speed = 0.1;
+// Characters that can be typed into a text in addition to those it has.
+constexpr std::size_t spare_text_size = 256;
+constexpr float largest_channel = 255.0f;
+// Values are packed as tightly as plain text, unlike other controls.
+constexpr ImVec2 value_padding{4.0f, 1.0f};
 
 constexpr ImVec4 background_color{0.09f, 0.09f, 0.11f, 1.0f};
 constexpr ImVec4 bar_color{0.06f, 0.06f, 0.08f, 1.0f};
@@ -143,60 +155,237 @@ void show_value_row(std::string_view name, std::string_view value)
     ImGui::PopTextWrapPos();
 }
 
-// Shows the parts of a value side by side in columns of the same width, as many as fit into a
-// line, so that a part does not move when another one gets longer.
-void show_parts(const std::vector<ecs::ComponentField>& parts)
+// Returns the printf format that ImGui writes a number with, with the decimals of format_value().
+std::string number_format(const ecs::ComponentField& field)
 {
-    std::size_t name_width = 0;
-    for (const ecs::ComponentField& part : parts)
-    {
-        name_width = std::max(name_width, part.name.size());
-    }
-    const float character_width = ImGui::CalcTextSize("0").x;
-    const float column_width =
-        character_width * static_cast<float>(name_width + 1 + number_width + part_gap);
-    const float left = ImGui::GetCursorPosX();
-    const auto columns = static_cast<std::size_t>(std::max(
-        1.0f, (ImGui::GetContentRegionAvail().x + character_width * static_cast<float>(part_gap)) /
-                  column_width));
-    for (std::size_t index = 0; index < parts.size(); ++index)
-    {
-        if (const std::size_t column = index % columns; column != 0)
-        {
-            ImGui::SameLine();
-            ImGui::SetCursorPosX(left + static_cast<float>(column) * column_width);
-        }
-        show_muted_text(std::format("{:<{}} ", parts[index].name, name_width));
-        ImGui::SameLine(0.0f, 0.0f);
-        show_text(std::format("{:>{}}", format_value(parts[index]), number_width));
-    }
+    const std::string text = format_value({.number = field.number});
+    const std::size_t dot = text.find('.');
+    const bool is_short = text.contains('e') || dot == std::string::npos;
+    const std::string digits = is_short ? "%.3g" : std::format("%.{}f", text.size() - dot - 1);
+    return digits + field.unit;
 }
 
-// Shows a field in a value table. Parts that have parts themselves get rows of their own.
-void show_field(const ecs::ComponentField& field, std::size_t depth)
+// Shows a field that can be edited, over the given width, and changes it with the user.
+// Returns the new value in the frame it changes.
+std::optional<Json> edit_value(ecs::ComponentField& field, float width)
 {
-    const std::string name = std::string(depth * indent_width, ' ') + std::string{field.name};
-    if (field.parts.empty())
+    ImGui::SetNextItemWidth(width);
+    switch (field.kind)
     {
-        show_value_row(name, field.number
-                                 ? std::format("{:>{}}", format_value(field), single_number_width)
-                                 : field.value);
-    }
-    else if (std::ranges::all_of(field.parts, &std::vector<ecs::ComponentField>::empty,
-                                 &ecs::ComponentField::parts))
-    {
-        begin_value_row(name);
-        show_parts(field.parts);
-    }
-    else
-    {
-        begin_value_row(name);
-        for (const ecs::ComponentField& part : field.parts)
+        case ecs::FieldKind::Number:
         {
-            show_field(part, depth + 1);
+            double number = *field.number;
+            const double speed =
+                std::max(std::abs(number) * relative_drag_speed, lowest_drag_speed);
+            if (ImGui::DragScalar("##value", ImGuiDataType_Double, &number,
+                                  static_cast<float>(speed), nullptr, nullptr,
+                                  number_format(field).c_str(), ImGuiSliderFlags_NoRoundToFormat) &&
+                std::isfinite(number))
+            {
+                field.number = number;
+                return Json{number};
+            }
+            return std::nullopt;
+        }
+        case ecs::FieldKind::Integer:
+        {
+            std::int64_t number = 0;
+            std::from_chars(field.value.data(), field.value.data() + field.value.size(), number);
+            const double speed =
+                std::max(std::abs(static_cast<double>(number)) * relative_drag_speed,
+                         lowest_integer_drag_speed);
+            if (ImGui::DragScalar("##value", ImGuiDataType_S64, &number, static_cast<float>(speed),
+                                  &field.minimum, &field.maximum, nullptr,
+                                  ImGuiSliderFlags_AlwaysClamp))
+            {
+                field.value = std::format("{}", number);
+                return Json{static_cast<double>(number)};
+            }
+            return std::nullopt;
+        }
+        case ecs::FieldKind::Boolean:
+        {
+            bool is_set = field.value == "true";
+            // An empty box has almost the color of every second row
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+            const bool is_clicked = ImGui::Checkbox("##value", &is_set);
+            ImGui::PopStyleVar();
+            if (is_clicked)
+            {
+                field.value = is_set ? "true" : "false";
+                return Json{is_set};
+            }
+            return std::nullopt;
+        }
+        case ecs::FieldKind::Choice:
+        {
+            std::optional<Json> chosen{};
+            if (ImGui::BeginCombo("##value", field.value.c_str()))
+            {
+                for (const std::string_view choice : field.choices)
+                {
+                    if (ImGui::Selectable(std::string{choice}.c_str(), choice == field.value))
+                    {
+                        field.value = choice;
+                        chosen = Json{choice};
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            return chosen;
+        }
+        case ecs::FieldKind::Text:
+        {
+            std::vector<char> text(field.value.size() + spare_text_size);
+            std::ranges::copy(field.value, text.begin());
+            // Only a finished text is used: half of a name may be the name of nothing
+            if (ImGui::InputText("##value", text.data(), text.size(),
+                                 ImGuiInputTextFlags_EnterReturnsTrue))
+            {
+                field.value = text.data();
+                return Json{field.value};
+            }
+            return std::nullopt;
+        }
+        case ecs::FieldKind::Color:
+        {
+            std::array<float, 4> channels{};
+            for (const auto& [channel, part] : std::views::zip(channels, field.parts))
+            {
+                int number = 0;
+                std::from_chars(part.value.data(), part.value.data() + part.value.size(), number);
+                channel = static_cast<float>(number) / largest_channel;
+            }
+            if (ImGui::ColorEdit4("##value", channels.data(), ImGuiColorEditFlags_AlphaBar))
+            {
+                Json::Object color{};
+                for (const auto& [channel, part] : std::views::zip(channels, field.parts))
+                {
+                    const float number =
+                        std::round(std::clamp(channel, 0.0f, 1.0f) * largest_channel);
+                    part.value = std::format("{:.0f}", number);
+                    color.emplace_back(std::string{part.name}, Json{static_cast<double>(number)});
+                }
+                return Json{std::move(color)};
+            }
+            return std::nullopt;
+        }
+        case ecs::FieldKind::ReadOnly:
+            break;
+    }
+    return std::nullopt;
+}
+
+// Shows the fields of one component and collects the changes the user makes.
+class FieldEditor
+{
+public:
+    FieldEditor(ecs::Entity entity, std::string_view component, std::vector<FieldEdit>& edits)
+        : m_entity{entity}, m_component{component}, m_edits{edits}
+    {
+    }
+
+    // Shows a field in a value table. Parts that have parts themselves get rows of their own.
+    void show(ecs::ComponentField& field, const std::string& path, std::size_t depth)
+    {
+        const std::string name = std::string(depth * indent_width, ' ') + std::string{field.name};
+        const float character_width = ImGui::CalcTextSize("0").x;
+        if (field.kind == ecs::FieldKind::Number || field.kind == ecs::FieldKind::Integer)
+        {
+            begin_value_row(name);
+            edit(field, path, character_width * static_cast<float>(single_number_width));
+        }
+        else if (field.kind != ecs::FieldKind::ReadOnly)
+        {
+            begin_value_row(name);
+            // Up to the right edge of the column
+            edit(field, path, -std::numeric_limits<float>::min());
+        }
+        else if (field.parts.empty())
+        {
+            show_value_row(name, field.value);
+        }
+        else if (std::ranges::all_of(field.parts, &std::vector<ecs::ComponentField>::empty,
+                                     &ecs::ComponentField::parts))
+        {
+            begin_value_row(name);
+            show_parts(field.parts, path);
+        }
+        else
+        {
+            begin_value_row(name);
+            for (ecs::ComponentField& part : field.parts)
+            {
+                show(part, path_of(part, path), depth + 1);
+            }
         }
     }
-}
+
+private:
+    static std::string path_of(const ecs::ComponentField& part, const std::string& path)
+    {
+        return std::format("{}.{}", path, part.name);
+    }
+
+    void edit(ecs::ComponentField& field, const std::string& path, float width)
+    {
+        // The entity is a part of the ID, so that a value being dragged does not go on changing
+        // when another entity is selected
+        ImGui::PushID(static_cast<int>(m_entity.index));
+        ImGui::PushID(path.c_str());
+        if (std::optional<Json> value = edit_value(field, width))
+        {
+            m_edits.push_back({.entity = m_entity,
+                               .component = std::string{m_component},
+                               .path = path,
+                               .value = std::move(*value)});
+        }
+        ImGui::PopID();
+        ImGui::PopID();
+    }
+
+    // Shows the parts of a value side by side in columns of the same width, as many as fit into a
+    // line, so that a part does not move when another one gets longer.
+    void show_parts(std::vector<ecs::ComponentField>& parts, const std::string& path)
+    {
+        std::size_t name_width = 0;
+        for (const ecs::ComponentField& part : parts)
+        {
+            name_width = std::max(name_width, part.name.size());
+        }
+        const float character_width = ImGui::CalcTextSize("0").x;
+        const float column_width =
+            character_width * static_cast<float>(name_width + 1 + number_width + part_gap);
+        const float left = ImGui::GetCursorPosX();
+        const auto columns = static_cast<std::size_t>(std::max(
+            1.0f,
+            (ImGui::GetContentRegionAvail().x + character_width * static_cast<float>(part_gap)) /
+                column_width));
+        for (std::size_t index = 0; index < parts.size(); ++index)
+        {
+            if (const std::size_t column = index % columns; column != 0)
+            {
+                ImGui::SameLine();
+                ImGui::SetCursorPosX(left + static_cast<float>(column) * column_width);
+            }
+            ecs::ComponentField& part = parts[index];
+            show_muted_text(std::format("{:<{}} ", part.name, name_width));
+            ImGui::SameLine(0.0f, 0.0f);
+            if (part.kind == ecs::FieldKind::ReadOnly)
+            {
+                show_text(std::format("{:>{}}", format_value(part), number_width));
+            }
+            else
+            {
+                edit(part, path_of(part, path), character_width * static_cast<float>(number_width));
+            }
+        }
+    }
+
+    ecs::Entity m_entity{};
+    std::string_view m_component{};
+    std::vector<FieldEdit>& m_edits;
+};
 
 std::string format_frame_rate(core::Seconds frame_time)
 {
@@ -273,6 +462,8 @@ public:
         io.ConfigViewportsNoDecoration = false;
         // Otherwise ImGui writes the arrangement of the panels into the working directory
         io.IniFilename = nullptr;
+        // A click on a number without dragging it starts typing
+        io.ConfigDragClickToInputText = true;
         io.Fonts->AddFontDefaultVector();
         // ImGui calls the callbacks of Raylib after its own, so the input of the game still works
         constexpr bool are_callbacks_installed = true;
@@ -503,6 +694,8 @@ struct DebugOverlay::State
     // What the panels show. It is copied from the current values only once per refresh_period.
     ecs::Entity shown_entity{};
     std::optional<EntitySummary> shown_summary{};
+    // Changes made in the inspector that are not applied yet.
+    std::vector<FieldEdit> edits{};
     std::map<std::string, std::string, std::less<>> shown_stats{};
     core::Seconds shown_frame_time{};
     // Average since the last refresh, which the game window shows even if the values are frozen.
@@ -701,7 +894,7 @@ struct DebugOverlay::State
         ImGui::End();
     }
 
-    void draw_inspector() const
+    void draw_inspector()
     {
         if (ImGui::Begin(inspector_title))
         {
@@ -716,7 +909,7 @@ struct DebugOverlay::State
                 show_text(shown_summary->name);
                 ImGui::SameLine();
                 ImGui::TextDisabled("#%u", static_cast<unsigned int>(shown_summary->entity.index));
-                for (const ComponentSummary& component : shown_summary->components)
+                for (ComponentSummary& component : shown_summary->components)
                 {
                     draw_component(component);
                 }
@@ -725,16 +918,20 @@ struct DebugOverlay::State
         ImGui::End();
     }
 
-    static void draw_component(const ComponentSummary& component)
+    void draw_component(ComponentSummary& component)
     {
         const std::string name{component.name};
         if (ImGui::CollapsingHeader(name.c_str(), ImGuiTreeNodeFlags_DefaultOpen) &&
             begin_value_table(name.c_str()))
         {
-            for (const ecs::ComponentField& field : component.fields)
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                                {gui->scaled(value_padding.x), gui->scaled(value_padding.y)});
+            FieldEditor editor{shown_summary->entity, component.name, edits};
+            for (ecs::ComponentField& field : component.fields)
             {
-                show_field(field, 0);
+                editor.show(field, std::string{field.name}, 0);
             }
+            ImGui::PopStyleVar();
             ImGui::EndTable();
         }
     }
@@ -907,6 +1104,11 @@ void DebugOverlay::set_ui_scale(float scale)
 bool DebugOverlay::is_console_focused() const
 {
     return m_state->is_console_focused;
+}
+
+std::vector<FieldEdit> DebugOverlay::take_edits()
+{
+    return std::exchange(m_state->edits, {});
 }
 
 std::optional<std::string> DebugOverlay::draw(core::Seconds frame_time,
