@@ -1,9 +1,11 @@
 #include <catch_amalgamated.hpp>
 
+import ember.common;
 import ember.debug;
 import ember.ecs;
 import std;
 
+using ember::debug::apply_edit;
 using ember::debug::EntitySummary;
 using ember::debug::find_entities;
 using ember::debug::format_value;
@@ -151,4 +153,59 @@ TEST_CASE("tiny and huge numbers stay readable")
 TEST_CASE("values that are not numbers are written as they are")
 {
     CHECK(format_value({.value = "Dynamic"}) == "Dynamic");
+}
+
+TEST_CASE("an edit changes one field of a component of the game")
+{
+    World world{};
+    world.insert_resource(ComponentRegistry{}).register_component<Score>();
+    const Entity player = world.create();
+    world.add<Score>(player, {.points = 1});
+
+    CHECK(
+        apply_edit(
+            world,
+            {.entity = player, .component = "Score", .path = "points", .value = ember::Json{42.0}})
+            .has_value());
+
+    CHECK(world.get<Score>(player).points == 42);
+}
+
+TEST_CASE("an edit of a missing component or entity is refused")
+{
+    World world{};
+    const Entity entity = world.create();
+    const ember::debug::FieldEdit edit{
+        .entity = entity, .component = "Transform", .path = "rotation", .value = ember::Json{1.0}};
+
+    CHECK_FALSE(apply_edit(world, edit).has_value());
+    world.destroy(entity);
+    CHECK_FALSE(apply_edit(world, edit).has_value());
+}
+
+TEST_CASE("an edit that the physics cannot simulate is refused")
+{
+    World world{};
+    const Entity box = world.create();
+    world.add<ember::ecs::RigidBody>(box, {.mass = 2.0f});
+    world.add<ember::ecs::Collider>(box, {.size = {10.0f, 20.0f}});
+
+    CHECK_FALSE(
+        apply_edit(
+            world,
+            {.entity = box, .component = "RigidBody", .path = "mass", .value = ember::Json{0.0}})
+            .has_value());
+    CHECK_FALSE(
+        apply_edit(
+            world,
+            {.entity = box, .component = "Collider", .path = "size.x", .value = ember::Json{-1.0}})
+            .has_value());
+    CHECK_FALSE(apply_edit(world, {.entity = box,
+                                   .component = "Collider",
+                                   .path = "shape",
+                                   .value = ember::Json{"Circle"}})
+                    .has_value());
+
+    CHECK(world.get<ember::ecs::RigidBody>(box).mass == 2.0f);
+    CHECK(world.get<ember::ecs::Collider>(box) == ember::ecs::Collider{.size = {10.0f, 20.0f}});
 }

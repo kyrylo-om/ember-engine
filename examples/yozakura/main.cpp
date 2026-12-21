@@ -533,6 +533,7 @@ void add_moon(World& world, const GameAssets& assets)
     const Entity halo = add_image(world, assets.glow, center, {halo_diameter, halo_diameter},
                                   layer::moon_outer_halo, halo_color);
     world.add<Pulse>(halo, {halo_diameter, pulse_size, pulse_speed});
+    world.add<Name>(halo, {"moon halo"});
     const Entity inner_halo =
         add_image(world, assets.glow, center, {inner_halo_diameter, inner_halo_diameter},
                   layer::moon_inner_halo, inner_halo_color);
@@ -567,6 +568,7 @@ void add_clouds(World& world, const GameAssets& assets)
                                         layer::clouds, tint);
         world.add<Drift>(entity,
                          {.start_x = cloud.start_x, .width = cloud.size.x, .speed = cloud.speed});
+        world.add<Name>(entity, {"cloud"});
     }
 }
 
@@ -601,6 +603,7 @@ void add_lantern_lights(World& world, const GameAssets& assets)
                                        glow_color);
         // Each lantern flickers at its own moment.
         world.add<Pulse>(light, {glow_diameter, flicker_size, flicker_speed, x});
+        world.add<Name>(light, {"lantern light"});
     }
 }
 

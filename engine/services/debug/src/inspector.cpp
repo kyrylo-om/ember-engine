@@ -1,5 +1,6 @@
 module ember.debug;
 
+import ember.common;
 import ember.ecs;
 import std;
 
@@ -43,6 +44,29 @@ const ecs::ComponentRegistry& registry_of(const ecs::World& world)
     // components are known anyway.
     static const ecs::ComponentRegistry engine_components{};
     return engine_components;
+}
+
+// Returns what keeps the physics from simulating the entity, or nothing.
+std::string_view body_problem(const ecs::World& world, ecs::Entity entity)
+{
+    const auto* body = world.try_get<ecs::RigidBody>(entity);
+    if (body != nullptr && body->type == ecs::BodyType::Dynamic && !(body->mass > 0.0f))
+    {
+        return "the mass of a dynamic body must be greater than zero";
+    }
+    if (const auto* collider = world.try_get<ecs::Collider>(entity))
+    {
+        const bool is_box = collider->shape == ecs::ColliderShape::Box;
+        if (is_box && !(collider->size.x > 0.0f && collider->size.y > 0.0f))
+        {
+            return "the size of a box collider must be greater than zero";
+        }
+        if (!is_box && !(collider->radius > 0.0f))
+        {
+            return "the radius of a circle collider must be greater than zero";
+        }
+    }
+    return "";
 }
 
 } // namespace
@@ -98,6 +122,42 @@ std::optional<EntitySummary> inspect(const ecs::World& world, ecs::Entity entity
         }
     }
     return summary;
+}
+
+std::expected<void, std::string> apply_edit(ecs::World& world, const FieldEdit& edit)
+{
+    const ecs::ComponentInfo* component = registry_of(world).find(edit.component);
+    if (component == nullptr || !component->has(world, edit.entity))
+    {
+        return std::unexpected{std::format("the entity has no {}", edit.component)};
+    }
+
+    const auto* body = world.try_get<ecs::RigidBody>(edit.entity);
+    const auto* collider = world.try_get<ecs::Collider>(edit.entity);
+    const std::optional old_body = body != nullptr ? std::optional{*body} : std::nullopt;
+    const std::optional old_collider =
+        collider != nullptr ? std::optional{*collider} : std::nullopt;
+    if (const auto result = component->set_field(world, edit.entity, edit.path, edit.value);
+        !result)
+    {
+        return std::unexpected{
+            std::format("{}.{}: {}", edit.component, edit.path, result.error().message)};
+    }
+
+    const std::string_view problem = body_problem(world, edit.entity);
+    if (problem.empty())
+    {
+        return {};
+    }
+    if (old_body)
+    {
+        world.get<ecs::RigidBody>(edit.entity) = *old_body;
+    }
+    if (old_collider)
+    {
+        world.get<ecs::Collider>(edit.entity) = *old_collider;
+    }
+    return std::unexpected{std::string{problem}};
 }
 
 std::string format_value(const ecs::ComponentField& field)

@@ -47,7 +47,7 @@ struct DebugSettings
 /// - `Stage::PreUpdate`: show or hide the overlay with `DebugSettings::toggle_key` and run
 ///   the queued console commands;
 /// - `Stage::Render`: draw the overlay, and before it the outlines of the colliders while they
-///   are enabled.
+///   are enabled; then change the components as the user has edited them in the inspector.
 ///
 /// The plugin must be added after the platform plugin, and after all plugins that draw in
 /// `Stage::Render`, so that the overlay is drawn on top.
