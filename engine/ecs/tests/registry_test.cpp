@@ -8,6 +8,7 @@ using ember::ecs::ComponentField;
 using ember::ecs::ComponentInfo;
 using ember::ecs::ComponentRegistry;
 using ember::ecs::Entity;
+using ember::ecs::FieldKind;
 using ember::ecs::World;
 
 namespace
@@ -336,4 +337,89 @@ TEST_CASE("fields give their numbers, units and parts")
     CHECK(fields[3].parts[0].number == 1.5);
     CHECK(fields[3].parts[1].name == "y");
     CHECK(fields[3].parts[1].number == -2.0);
+}
+
+TEST_CASE("fields tell how they can be edited")
+{
+    ComponentRegistry registry{};
+    registry.register_component<Enemy>();
+    World world{};
+    const Entity entity = world.create();
+    world.add<Enemy>(entity);
+    world.add<ember::ecs::Sprite>(entity);
+
+    const std::vector<ComponentField> enemy = registry.find("Enemy")->fields(world, entity);
+    REQUIRE(enemy.size() == 5);
+    CHECK(enemy[0].kind == FieldKind::Text);
+    CHECK(enemy[1].kind == FieldKind::Integer);
+    CHECK(enemy[1].minimum == std::numeric_limits<int>::min());
+    CHECK(enemy[1].maximum == std::numeric_limits<int>::max());
+    CHECK(enemy[2].kind == FieldKind::Boolean);
+    CHECK(enemy[3].kind == FieldKind::Choice);
+    CHECK(std::ranges::equal(enemy[3].choices, std::array{"Calm", "Angry"}));
+    CHECK(enemy[4].kind == FieldKind::ReadOnly);
+    CHECK(enemy[4].parts[0].kind == FieldKind::Number);
+
+    const std::vector<ComponentField> sprite = registry.find("Sprite")->fields(world, entity);
+    CHECK(sprite[0].name == "texture");
+    CHECK(sprite[0].kind == FieldKind::ReadOnly);
+    CHECK(sprite[0].parts[0].kind == FieldKind::ReadOnly);
+    CHECK(sprite[2].name == "tint");
+    CHECK(sprite[2].kind == FieldKind::Color);
+    CHECK(sprite[2].parts[0].maximum == 255);
+}
+
+TEST_CASE("setting a field leaves the other fields as they are")
+{
+    ComponentRegistry registry{};
+    registry.register_component<Enemy>();
+    World world{};
+    const Entity entity = world.create();
+    world.add<Enemy>(entity, {.kind = "slime", .health = 3, .target = {1.0f, 2.0f}});
+    const ComponentInfo& info = *registry.find("Enemy");
+
+    CHECK(info.set_field(world, entity, "health", ember::Json{8.0}).has_value());
+    CHECK(info.set_field(world, entity, "mood", ember::Json{"Angry"}).has_value());
+    CHECK(info.set_field(world, entity, "target.y", ember::Json{-4.5}).has_value());
+
+    const Enemy& enemy = world.get<Enemy>(entity);
+    CHECK(enemy.kind == "slime");
+    CHECK(enemy.health == 8);
+    CHECK(enemy.mood == Mood::Angry);
+    CHECK(enemy.target == ember::Vec2{1.0f, -4.5f});
+}
+
+TEST_CASE("a field that cannot be set leaves the component unchanged")
+{
+    ComponentRegistry registry{};
+    registry.register_component<Enemy>();
+    World world{};
+    const Entity entity = world.create();
+    world.add<Enemy>(entity, {.health = 3});
+    world.add<ember::ecs::Sprite>(entity, {.texture = {.index = 5, .generation = 1}});
+    const ComponentInfo& enemy = *registry.find("Enemy");
+    const ComponentInfo& sprite = *registry.find("Sprite");
+
+    const auto wrong_type = enemy.set_field(world, entity, "health", ember::Json{"many"});
+    REQUIRE_FALSE(wrong_type.has_value());
+    CHECK(wrong_type.error().path == "health");
+    CHECK_FALSE(enemy.set_field(world, entity, "armor", ember::Json{1.0}).has_value());
+    CHECK_FALSE(enemy.set_field(world, entity, "health.x", ember::Json{1.0}).has_value());
+    CHECK_FALSE(sprite.set_field(world, entity, "texture", ember::Json{}).has_value());
+    CHECK_FALSE(sprite.set_field(world, entity, "texture.index", ember::Json{1.0}).has_value());
+    CHECK_FALSE(sprite.set_field(world, entity, "tint.r", ember::Json{300.0}).has_value());
+
+    CHECK(world.get<Enemy>(entity).health == 3);
+    CHECK(world.get<ember::ecs::Sprite>(entity).texture.index == 5);
+}
+
+TEST_CASE("a field of a component the entity does not have cannot be set")
+{
+    const ComponentRegistry registry{};
+    World world{};
+    const Entity entity = world.create();
+
+    CHECK_FALSE(registry.find("Transform")
+                    ->set_field(world, entity, "rotation", ember::Json{1.0})
+                    .has_value());
 }

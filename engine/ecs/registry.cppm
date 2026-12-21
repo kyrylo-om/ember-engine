@@ -68,10 +68,58 @@ concept FloatingDuration = requires {
     typename V::period;
 } && std::floating_point<typename V::rep>;
 
+// Values that point to something else. A number typed by hand would point nowhere.
+template <typename V>
+struct IsReference : std::is_same<V, Entity>
+{
+};
+
+template <typename Tag>
+struct IsReference<Handle<Tag>> : std::true_type
+{
+};
+
+template <typename E>
+constexpr auto make_enumerator_names()
+{
+    constexpr std::size_t count = std::meta::enumerators_of(^^E).size();
+    std::array<std::string_view, count> names{};
+    std::size_t index = 0;
+    template for (constexpr std::meta::info enumerator :
+                  std::define_static_array(std::meta::enumerators_of(^^E)))
+    {
+        names[index++] = std::meta::identifier_of(enumerator);
+    }
+    return names;
+}
+
+template <typename E>
+constexpr auto enumerator_names = make_enumerator_names<E>();
+
 } // namespace ember::ecs
 
 export namespace ember::ecs
 {
+
+/// How a tool can let the user edit the value of a field.
+enum class FieldKind
+{
+    /// The value can only be shown: a list, a handle, an entity or an aggregate, whose parts
+    /// can be edited one by one.
+    ReadOnly,
+    /// A floating-point number or a duration counted with one; see `ComponentField::number`.
+    Number,
+    /// An integer from `ComponentField::minimum` to `ComponentField::maximum`.
+    Integer,
+    /// True or false.
+    Boolean,
+    /// One of `ComponentField::choices`.
+    Choice,
+    /// Any text.
+    Text,
+    /// A `Color`, whose parts are its channels.
+    Color,
+};
 
 /// Name and value of one field of a component.
 struct ComponentField
@@ -88,6 +136,14 @@ struct ComponentField
     std::string unit{};
     /// The fields of the value if it is an aggregate, for example "x" and "y" of a position.
     std::vector<ComponentField> parts{};
+    /// How the value can be edited.
+    FieldKind kind = FieldKind::ReadOnly;
+    /// Smallest value of an integer.
+    std::int64_t minimum = 0;
+    /// Largest value of an integer.
+    std::int64_t maximum = 0;
+    /// Names of the enumerators of an enum.
+    std::span<const std::string_view> choices{};
 };
 
 /// Description of a registered component type, for tools that handle components by name:
@@ -109,6 +165,12 @@ struct ComponentInfo
     /// On error the entity is left unchanged.
     std::expected<void, JsonError> (*from_json)(World& world, Entity entity, const Json& json,
                                                 AssetNames* names) = nullptr;
+    /// Sets one field of the entity's component of this type and leaves the others as they are.
+    /// The path names the field, with a dot before each part, for example "position.x"; the
+    /// value is written as `ember::to_json` writes it. Lists are set as a whole; handles and
+    /// entities cannot be set. On error the component is left unchanged.
+    std::expected<void, JsonError> (*set_field)(World& world, Entity entity, std::string_view path,
+                                                const Json& value) = nullptr;
 };
 
 /// Stores a `ComponentInfo` for every registered component type. Stored as a world resource.
@@ -153,19 +215,98 @@ ComponentField make_field(std::string_view name, const V& value)
     append_value(field.value, value);
     if constexpr (std::floating_point<V>)
     {
+        field.kind = FieldKind::Number;
         field.number = static_cast<double>(value);
     }
     else if constexpr (FloatingDuration<V>)
     {
+        field.kind = FieldKind::Number;
         field.number = static_cast<double>(value.count());
         field.unit = std::format("{:%q}", value);
+    }
+    else if constexpr (std::is_same_v<V, bool>)
+    {
+        field.kind = FieldKind::Boolean;
+    }
+    else if constexpr (std::is_integral_v<V> && !std::is_same_v<V, char>)
+    {
+        // JSON numbers hold larger integers only approximately
+        constexpr std::int64_t largest = std::int64_t{1} << std::numeric_limits<double>::digits;
+        field.kind = FieldKind::Integer;
+        field.minimum = std::cmp_less(std::numeric_limits<V>::min(), -largest)
+                            ? -largest
+                            : static_cast<std::int64_t>(std::numeric_limits<V>::min());
+        field.maximum = std::cmp_greater(std::numeric_limits<V>::max(), largest)
+                            ? largest
+                            : static_cast<std::int64_t>(std::numeric_limits<V>::max());
+    }
+    else if constexpr (std::is_enum_v<V>)
+    {
+        field.kind = FieldKind::Choice;
+        field.choices = enumerator_names<V>;
+    }
+    else if constexpr (std::is_same_v<V, std::string>)
+    {
+        field.kind = FieldKind::Text;
     }
     else if constexpr (std::is_aggregate_v<V> && !std::formattable<V, char>)
     {
         for_each_field(value, [&field](std::string_view part_name, const auto& part)
                        { field.parts.push_back(make_field(part_name, part)); });
+        if constexpr (std::is_same_v<V, Color>)
+        {
+            field.kind = FieldKind::Color;
+        }
+        else if constexpr (IsReference<V>::value)
+        {
+            for (ComponentField& part : field.parts)
+            {
+                part.kind = FieldKind::ReadOnly;
+            }
+        }
     }
     return field;
+}
+
+// Sets the value that a path leads to, or the value itself if the path is empty.
+template <typename V>
+std::expected<void, JsonError> set_value(V& value, std::string_view path, const Json& json)
+{
+    if constexpr (IsReference<V>::value)
+    {
+        return std::unexpected{JsonError{.message = "handles and entities cannot be set"}};
+    }
+    else
+    {
+        if (path.empty())
+        {
+            std::expected<V, JsonError> read = ember::from_json<V>(json);
+            if (!read)
+            {
+                return std::unexpected{std::move(read.error())};
+            }
+            value = std::move(*read);
+            return {};
+        }
+        const std::size_t dot = path.find('.');
+        const std::string_view name = path.substr(0, dot);
+        const std::string_view rest =
+            dot == std::string_view::npos ? std::string_view{} : path.substr(dot + 1);
+        std::expected<void, JsonError> result = std::unexpected{
+            JsonError{.message = std::format("{} has no member \"{}\"", type_name<V>(), name)}};
+        if constexpr (std::is_aggregate_v<V>)
+        {
+            for_each_field(value,
+                           [&](std::string_view field_name, auto& field)
+                           {
+                               if (field_name == name)
+                               {
+                                   result = set_value(field, rest, json);
+                               }
+                           });
+        }
+        return result;
+    }
 }
 
 } // namespace ember::ecs
@@ -213,6 +354,22 @@ void ComponentRegistry::register_component()
             }
             world.add<T>(entity, std::move(*component));
             return {};
+        },
+        .set_field = [](World& world, Entity entity, std::string_view path,
+                        const Json& value) -> std::expected<void, JsonError>
+        {
+            T* component = world.try_get<T>(entity);
+            if (component == nullptr)
+            {
+                return std::unexpected{
+                    JsonError{.message = std::format("the entity has no {}", type_name<T>())}};
+            }
+            std::expected<void, JsonError> result = set_value(*component, path, value);
+            if (!result)
+            {
+                result.error().path = path;
+            }
+            return result;
         },
     });
 }
